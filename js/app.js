@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix } from './config.js?v=38';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=38';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=38';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=38';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix } from './config.js?v=39';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=39';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=39';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=39';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -94,7 +94,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=38', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=39', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1407,6 +1407,7 @@ function setIdMode(on) {
   if (on && markupMode) setMarkupMode(false);
   if (on && driveMode) setDriveMode(false);
   idMode = on;
+  if (!on) closeRecord();
   ui.id.setAttribute('aria-pressed', String(on));
   setCursor();
   ui.coords.textContent = on ? ID_PROMPT : '';
@@ -1669,7 +1670,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=38', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=39', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2219,7 +2220,9 @@ function drawDriveArea() {
 const ID_PREFER_POINT_FEET = 25;   // A point (intersection) this close to the street found is shown instead.
 
 async function identify(p) {
-  // ID mode stays on, so the user can identify one feature after another.
+  // ID mode stays on, so the user can identify one feature after another: the record window does
+  // not block the map, and each new click closes it and opens it again with the new record.
+  closeRecord();
   computeTransform(W, H);
   const v = currentView(0, { x: 0, y: 0 });
   const halves = cfg.layers.map((_, k) => dotPixels(k) / 2);
@@ -2270,7 +2273,14 @@ function showRecord(sel, rec) {
   dlg.oncancel = () => { dlg.returnValue = 'cancel'; };
   dlg.onclose = () => { if (dlg.returnValue === 'cancel' && idMode) setIdMode(false); };
   dlg.returnValue = '';
-  dlg.showModal();
+  dlg.classList.add('sheet');      // Non-modal, along the bottom of the screen, so the map can still be clicked.
+  dlg.show();
+}
+
+/** ID: close the record window, if open, without ending ID (a new click replaces it, or ID was ended). */
+function closeRecord() {
+  const dlg = $('recordDlg');
+  if (dlg.open) dlg.close('replaced');
 }
 
 function showMessage(title, text) {
@@ -2607,7 +2617,7 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  if (e.key !== 'Escape' || document.querySelector('dialog[open]:modal')) return;   // A modal box handles its own Esc.
   if (!ui.toolsMenu.hidden) closeToolsMenu();
   else if (!ui.bmMenu.hidden) closeBookmarkMenu();
   else if (rotateMode) setRotateMode(false);
@@ -3567,7 +3577,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=38');
+    const m = await import('./testhooks.js?v=39');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

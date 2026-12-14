@@ -255,6 +255,10 @@ body {
 dialog { max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); box-sizing: border-box; }
 dialog .buttons button { min-height: 40px; font-size: 15px; }
 #recordDlg { width: min(560px, calc(100vw - 16px)); }
+/* ID: the record window is not modal; it sits along the bottom of the screen so the map above can be tapped again. */
+dialog.sheet[open] { position: fixed; left: 0; right: 0; bottom: 0; top: auto; margin: 0 auto; z-index: 45; max-height: 45dvh; }
+dialog.sheet form { max-height: calc(45dvh - 2px); box-sizing: border-box; }
+dialog.sheet .tableWrap { max-height: none; flex: 1 1 auto; min-height: 0; }
 #recordTable td:first-child { width: auto; white-space: normal; }
 #lookupTable { min-width: 0; width: 100%; }
 #lookupTable td, #lookupTable th { padding: 8px; }

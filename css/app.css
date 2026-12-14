@@ -323,3 +323,6 @@ dialog .buttons button { min-height: 40px; font-size: 15px; }
 /* The text boxes under the prompt stay clear of the Done and End buttons at the right. */
 #measureBox { width: min(330px, calc(100% - 98px)); }
 #routeBox { max-width: min(440px, calc(100% - 98px)); }
+/* Find Address / Street: the List of Suffixes button and list. */
+dialog .buttons button.left { margin-right: auto; }
+#suffixList { font-family: Consolas, 'Courier New', monospace; font-size: 15px; width: min(340px, 75vw); }

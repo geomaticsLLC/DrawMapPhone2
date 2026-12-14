@@ -1,0 +1,153 @@
+// testhooks.js - test mode, used only when the page is opened from this computer's own test
+// server (http://localhost:<port>/?testdata, see tools/devserver.ps1).  It opens the test server's
+// data folder and offers window.drawmapTest for automated checks; every check reports counts
+// and timings only, never the contents of the files.
+
+import { HttpFolder, folderFromFileList } from './sources.js?v=36';
+import { utmToLatLon, latLonToUtm, geodeticDistance } from './geo.js?v=36';
+
+export function install(app) {
+  const t = {
+    status: 'opening',
+    error: '',
+    /** Load summary: per-layer counts and the extent (numbers only). */
+    summary() {
+      const s = app.getState();
+      if (!s.data) return { status: t.status, error: t.error, statusText: document.getElementById('statusText').textContent.length };
+      return {
+        status: t.status,
+        elapsedMs: Math.round(s.data.elapsedMs),
+        searchBox: s.data.searchBox,
+        layers: s.data.layers.map((l, k) => ({
+          layer: s.cfg.layers[k].name, isLine: l.isLine, shapeType: l.shapeType, recordsRead: l.recordsRead,
+          features: l.featureCount, vertices: l.vertexCount, symbol: l.symbolType, utmZone: l.utmZone, hasDbf: l.hasDbf,
+        })),
+        canvas: [s.W, s.H, s.dpr], zoom: s.zoomFactor, imageReady: !!s.mapImageView, renderBusy: s.renderBusy,
+      };
+    },
+    /** The desktop /rendertest: a 1600 x 1000 map at zoom 1, 4, 16 and 64 (best of 3). */
+    async renderTest() {
+      const s = app.getState();
+      const box = s.data.searchBox, width = 1600, height = 1000;
+      const cosLat = Math.max(0.01, Math.cos((box.minY + box.maxY) / 2 * Math.PI / 180));
+      const margin = 6 * 96 / 25.4;
+      const views = [1, 4, 16, 64].map((zoom) => {
+        const scale = Math.min((width - 2 * margin) / ((box.maxX - box.minX) * cosLat), (height - 2 * margin) / (box.maxY - box.minY)) * zoom;
+        const cLon = (box.minX + box.maxX) / 2, cLat = (box.minY + box.maxY) / 2;
+        const offX = width / 2 - (cLon - box.minX) * cosLat * scale, offY = height / 2 - (box.maxY - cLat) * scale;
+        const kx = cosLat * scale;
+        return { zoom, view: { kx, ky: scale, ox: offX - box.minX * kx, oy: offY + box.maxY * scale, width, height, dpr: 1 } };
+      });
+      const symbols = s.cfg.layers.map((lc, k) => ({
+        sizePx: Math.max(s.data.layers[k].isLine ? 1 : 2, lc.symbolSizeMm * 96 / 25.4), color: lc.color,
+      }));
+      return (await app.request('renderTest', { views, symbols, background: s.cfg.background })).results;
+    },
+    /** ID lookups for features spread through every layer (see idTest in worker.js). */
+    async idTest(samples = 200) {
+      const s = app.getState();
+      const halves = s.cfg.layers.map((lc, k) => Math.max(s.data.layers[k].isLine ? 1 : 2, lc.symbolSizeMm * 96 / 25.4) / 2);
+      return (await app.request('idTest', { samples, halves })).results;
+    },
+    /**
+     * ID with layers turned off in the legend: the same 'nearest' request the ID click sends, at a
+     * grid of screen points on a 1600 x 1000 map at the given zoom, once with every layer on, once
+     * with each layer off in turn, with only one layer on, and with all off.  Counts only.
+     */
+    async idHiddenTest(zoom = 8, onlyLayer = 0) {
+      const s = app.getState();
+      const n = s.cfg.layers.length, box = s.data.searchBox, width = 1600, height = 1000;
+      const cosLat = Math.max(0.01, Math.cos((box.minY + box.maxY) / 2 * Math.PI / 180));
+      const scale = Math.min(width / ((box.maxX - box.minX) * cosLat), height / (box.maxY - box.minY)) * zoom;
+      const cLon = (box.minX + box.maxX) / 2, cLat = (box.minY + box.maxY) / 2, kx = cosLat * scale;
+      const view = { kx, ky: scale, ox: width / 2 - cLon * kx, oy: height / 2 + cLat * scale, width, height, dpr: 1 };
+      const halves = s.cfg.layers.map((lc, k) => Math.max(s.data.layers[k].isLine ? 1 : 2, lc.symbolSizeMm * 96 / 25.4) / 2);
+      const preferPx = 25 * 0.3048 / (111320 * cosLat / kx);       // As the ID click: a point within 25 ft wins.
+      const pts = [];
+      for (let gy = 0; gy < 30; gy++) for (let gx = 0; gx < 50; gx++) pts.push([16 + gx * 32, 16 + gy * 33]);
+      const run = async (hidden) => {
+        const c = new Array(n + 1).fill(0);
+        for (const [x, y] of pts) {
+          const r = (await app.request('nearest', { view, x, y, halves, preferPx, hidden })).result;
+          c[r ? r.layerIndex : n]++;
+        }
+        return c;
+      };
+      const out = { clicks: pts.length, allOn: await run(new Array(n).fill(false)), eachOff: [] };
+      let pass = true;
+      for (let k = 0; k < n; k++) {
+        const hidden = new Array(n).fill(false); hidden[k] = true;
+        const c = await run(hidden);
+        out.eachOff.push({ layer: k + 1, foundFromHiddenLayer: c[k], counts: c });
+        if (c[k] !== 0) pass = false;
+      }
+      const only = await run(s.cfg.layers.map((_, k) => k !== onlyLayer));
+      out.onlyOneOn = { layer: onlyLayer + 1, counts: only };
+      if (only.some((v, k) => k < n && k !== onlyLayer && v > 0)) pass = false;
+      const none = await run(new Array(n).fill(true));
+      out.allOff = none;
+      if (none[n] !== pts.length) pass = false;
+      out.pass = pass;
+      return out;
+    },
+    /** Compare geo.js with reference values: lines "U,zone,E,N,lat,lon" and "D,lat1,lon1,lat2,lon2,meters". */
+    geoCheck(refText) {
+      let maxLatLonDiff = 0, maxRoundTripM = 0, maxDistDiffM = 0, n = 0, d = 0;
+      for (const line of refText.trim().split(/\r?\n/)) {
+        const f = line.split(',');
+        if (f[0] === 'U') {
+          const [zone, e, nn, lat, lon] = f.slice(1).map(Number);
+          const [lon2, lat2] = utmToLatLon(e, nn, zone);
+          maxLatLonDiff = Math.max(maxLatLonDiff, Math.abs(lat2 - lat), Math.abs(lon2 - lon));
+          const [e3, n3] = latLonToUtm(lat2, lon2, zone);
+          maxRoundTripM = Math.max(maxRoundTripM, Math.hypot(e3 - e, n3 - nn));
+          n++;
+        } else if (f[0] === 'D') {
+          const [a, b, c, e, m] = f.slice(1).map(Number);
+          maxDistDiffM = Math.max(maxDistDiffM, Math.abs(geodeticDistance(a, b, c, e) - m));
+          d++;
+        }
+      }
+      return { utmPoints: n, maxLatLonDiffDeg: maxLatLonDiff, maxLatLonDiffMeters: maxLatLonDiff * 111320,
+        maxRoundTripMeters: maxRoundTripM, distances: d, maxDistDiffMeters: maxDistDiffM };
+    },
+    /** Route tool: random routes through the same code the Route tool uses (counts only). */
+    async routeTest(n = 200) {
+      return (await app.routeRequest('routeTest', { n })).lines;
+    },
+    /** One route between two {lat, lon} points: numbers only (no street names). */
+    async routeOne(from, to) {
+      const info = (await app.routeRequest('route', { from, to })).info;
+      return { found: info.found, snapFailed: info.snapFailed, meters: +info.meters.toFixed(1), seconds: +info.seconds.toFixed(1),
+        edges: info.edges, steps: info.steps.length, pathPoints: info.path.length };
+    },
+    /** Route state: whether the network is ready, and the route shown (numbers only). */
+    routeState() {
+      const s = app.getState();
+      const legs = s.routeLegs.map((i) => ({ found: i.found, meters: +i.meters.toFixed(1), seconds: +i.seconds.toFixed(1), steps: i.steps.length }));
+      return { ready: s.routeReady, mode: s.routeMode, startSet: !!s.routeStart, legs, route: legs[0] || null };
+    },
+    /** Screen position (CSS pixels on the canvas) of a {lat, lon} point, for test clicks. */
+    screenPoint(p) {
+      const s = app.getState(), q = s.toScreen(p.lon, p.lat);
+      return { x: q.x / s.dpr, y: q.y / s.dpr };
+    },
+    utmToLatLon(e, n, zone) { const [lon, lat] = utmToLatLon(e, n, zone); return { lat, lon }; },
+    setView: app.setView,
+    /** Open File objects the way a folder chosen in the browser is opened (tests that path). */
+    async openFiles(names) {
+      const files = [];
+      for (const n of names) files.push(new File([await (await fetch('/testdata/' + n)).blob()], n));
+      t.status = 'opening';
+      await app.openFolder(folderFromFileList(files));
+      t.status = 'done';
+    },
+  };
+  window.drawmapTest = t;
+  const params = new URLSearchParams(location.search);
+  const sub = params.get('testdata');
+  const base = '/testdata/' + (sub ? sub.replace(/^\/+|\/+$/g, '') + '/' : '');
+  app.openFolder(new HttpFolder(base, sub || 'testdata')).then(
+    () => { t.status = 'done'; },
+    (err) => { t.status = 'error'; t.error = String(err && err.message || err); });
+}

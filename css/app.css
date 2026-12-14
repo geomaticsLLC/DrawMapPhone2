@@ -1,0 +1,325 @@
+html, body {
+  margin: 0;
+  height: 100%;
+  font: 14px "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: #000;
+  background: #f0f0f0;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Toolbar */
+#toolbar {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid #d0d0d0;
+  background: #f5f5f5;
+  flex: none;
+}
+#toolbar .tbrow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px;
+  flex-wrap: wrap;           /* A narrow window wraps a row instead of scrolling it. */
+  white-space: nowrap;
+  min-height: 24px;
+}
+#toolbar .tbrow + .tbrow { border-top: 1px solid #e2e2e2; }
+#toolbar button {
+  font: inherit;
+  padding: 3px 7px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  cursor: pointer;
+}
+#toolbar button:hover:not(:disabled) { background: #e3eefa; border-color: #a7c4e6; }
+#toolbar button:disabled { color: #a0a0a0; cursor: default; }
+#toolbar button.toggle[aria-pressed="true"] { background: #cce4f7; border-color: #3b84d6; }
+#toolbar button.id { font-weight: bold; }
+#toolbar .sep { width: 1px; height: 18px; background: #c8c8c8; margin: 0 3px; }
+#toolbar .spring { flex: 1; }
+#toolbar .tbrow[hidden] { display: none; }
+/* Tools and Bookmarks drop-down lists */
+.dropMenu {
+  position: absolute; top: 100%; z-index: 50;
+  min-width: 220px; max-height: 60vh; overflow-y: auto;
+  background: #fff; border: 1px solid #a0a0a0; box-shadow: 2px 3px 8px rgba(0,0,0,0.25);
+  padding: 3px 0;
+}
+.dropMenu[hidden] { display: none; }
+#bmMenu { right: 0; }
+#toolsMenu { right: 0; max-height: 80vh; }
+.menuWrap { position: relative; display: inline-block; }
+#toolbar #toolsMenu button.menuItem {
+  display: block; width: 100%; text-align: left; border-radius: 0; min-height: 32px; padding: 4px 14px 4px 30px; position: relative; font-weight: normal;
+}
+#toolbar #toolsMenu button[hidden] { display: none; }
+#toolbar #toolsMenu .note { color: #777; font-size: 13px; }
+/* A tool that is on (Route, Measure) has a check mark. */
+#toolbar #toolsMenu button.menuItem[aria-pressed="true"] { background: #cce4f7; border-color: transparent; }
+#toolbar #toolsMenu button.menuItem[aria-pressed="true"]::before { content: "\2713"; position: absolute; left: 11px; }
+#findHelp { white-space: pre-line; }
+#findText { font: inherit; font-size: 16px; width: min(340px, 75vw); box-sizing: border-box; padding: 8px; }
+#bmMenu .bmRow { display: flex; align-items: center; }
+#toolbar #bmMenu button { text-align: left; border-radius: 0; }
+#toolbar #bmMenu .bmName { flex: 1; padding: 4px 10px; }
+#toolbar #bmMenu .bmNew { width: 100%; padding: 4px 10px; font-weight: bold; }
+#toolbar #bmMenu .bmDel { padding: 4px 8px; color: #888; }
+#toolbar #bmMenu .bmDel:hover { color: #c00; }
+#toolbar #bmMenu .bmDel.confirm { color: #c00; font-weight: bold; }
+#bmMenu .bmEmpty { padding: 4px 10px; color: #888; }
+.dropMenu hr { border: 0; border-top: 1px solid #ddd; margin: 3px 0; }
+#bmName { font: inherit; width: min(300px, 70vw); box-sizing: border-box; padding: 3px 5px; }
+
+/* Map */
+#mapArea {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #fff;
+}
+#map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  outline: none;
+  touch-action: none;
+}
+/* Zoom scale: a box at the lower right corner of the map, always visible. */
+#zoomLabel {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  background: #ffd700;
+  border: 1px solid #8a7400;
+  padding: 2px 8px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#zoomLabel:empty { display: none; }
+#map.cross { cursor: crosshair; }
+#map.move { cursor: move; }
+#map.grab { cursor: grab; }
+#map.grab.move { cursor: grabbing; }
+#map.legendRow, #map.legendRow.cross, #map.legendRow.grab { cursor: pointer; }   /* Over a legend row: a click turns the layer off or on. */
+#prompt {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #ffffe0;
+  border: 1px solid #000;
+  padding: 4px 6px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#measureBox {
+  position: absolute;
+  left: 8px;
+  top: 40px;
+  width: 330px;
+  height: 110px;
+  font: inherit;
+  resize: none;
+  background: #fff;
+}
+
+/* Start panel */
+#startPanel {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  padding: 40px 48px;
+  background: #fff;
+  font-size: 14px;
+  line-height: 1.45;
+}
+#startPanel h1 { font-size: 26px; font-weight: 600; margin: 0 0 12px; }
+#startPanel p { max-width: 640px; margin: 0 0 12px; }
+#startPanel .note { color: #555; font-size: 13px; }
+button.big { font: inherit; font-size: 15px; padding: 8px 18px; cursor: pointer; }
+
+/* Status bar */
+#statusbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 6px;
+  border-top: 1px solid #d0d0d0;
+  background: #f0f0f0;
+  flex: none;
+  white-space: nowrap;
+}
+#statusText { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+#progress { width: 200px; height: 14px; }
+#coordText { width: 260px; text-align: right; }
+
+/* Dialogs */
+dialog {
+  border: 1px solid #888;
+  padding: 0;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
+  font: inherit;
+}
+dialog form { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+dialog h2 { font-size: 14px; font-weight: 600; margin: 0; }
+dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; }
+dialog .buttons button { font: inherit; min-width: 75px; padding: 3px 10px; }
+#recordDlg { width: min(560px, 95vw); }
+#recordInfo { white-space: pre-line; }
+.tableWrap { max-height: 60vh; overflow: auto; border: 1px solid #ccc; }
+#recordTable { border-collapse: collapse; width: 100%; }
+#recordTable th, #recordTable td { border: 1px solid #ddd; padding: 2px 6px; text-align: left; vertical-align: top; }
+#recordTable th { background: #f3f3f3; position: sticky; top: 0; }
+#recordTable td:first-child { white-space: nowrap; width: 160px; }
+#msgDlg { max-width: min(700px, 95vw); }
+#msgText { white-space: pre-wrap; font: inherit; margin: 0; }
+#cfgSelect { font: inherit; min-width: 320px; }
+#lookupTable { border-collapse: collapse; min-width: 420px; }
+#lookupTable th, #lookupTable td { border: 1px solid #ddd; padding: 2px 8px; text-align: left; white-space: nowrap; }
+#lookupTable th { background: #f3f3f3; position: sticky; top: 0; }
+#lookupTable td.num { text-align: right; }
+#lookupTable tbody tr { cursor: pointer; }
+#lookupTable tbody tr:hover { background: #e3eefa; }
+#lookupTable tbody tr.sel { background: #cce4f7; }
+#lookupNote { font-size: 12px; color: #555; }
+
+/* ---- DrawMap Phone: finger-sized controls (these rules come last, so they win) ---- */
+html, body { height: 100%; }
+body {
+  height: 100dvh;                                   /* The visible height, without the phone's address bar. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+#toolbar .tbrow { gap: 1px; padding: 2px 3px; }
+#toolbar button { min-height: 42px; min-width: 36px; padding: 6px 5px; font-size: 15px; touch-action: manipulation; }
+#toolbar button.icon { font-size: 19px; padding: 4px 5px; line-height: 1; }
+#toolbar button:hover:not(:disabled) { background: transparent; border-color: transparent; }   /* No hover on a phone. */
+#toolbar button:active:not(:disabled) { background: #e3eefa; }
+#toolbar button.toggle[aria-pressed="true"] { background: #cce4f7; border-color: #3b84d6; }
+/* The button rows: the buttons share the width of the screen, so every row lines up edge to edge. */
+#toolbar .btnRow { flex-wrap: nowrap; }
+#toolbar .btnRow > button, #toolbar .btnRow > span { flex: 1 1 auto; }
+#toolbar .btnRow > span > button { width: 100%; }
+#toolbar .btnRow > .menuWrap { flex: 0 0 auto; }
+#toolbar #bmMenu .bmName, #toolbar #bmMenu .bmNew { padding: 10px 14px; font-size: 15px; }
+#toolbar #bmMenu .bmDel { padding: 10px 12px; }
+.dropMenu { min-width: 240px; max-width: calc(100vw - 16px); }
+#bmName, #cfgSelect { font-size: 16px; padding: 8px; }
+#prompt { left: 8px; right: 90px; transform: none; white-space: normal; font-size: 14px; }
+#measureDone {
+  position: absolute; top: 8px; right: 8px; z-index: 5;
+  font: inherit; font-size: 16px; font-weight: 600; min-height: 44px; padding: 8px 18px;
+  background: #3b84d6; color: #fff; border: 0; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+}
+#measureDone[hidden] { display: none; }
+/* End: under Done; turns Measure or Find Route off. */
+#measureEnd {
+  position: absolute; top: 60px; right: 8px; z-index: 5;
+  font: inherit; font-size: 16px; font-weight: 600; min-height: 44px; padding: 8px 18px;
+  background: #fff; color: #222; border: 1px solid #767676; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+}
+#measureEnd[hidden] { display: none; }
+/* Measure: the live distance or area to the + crosshair (or the mouse). */
+#measureLive {
+  position: absolute; left: 8px; top: 40px; z-index: 4; max-width: calc(100% - 100px); box-sizing: border-box;
+  background: #f0fff0; border: 1px solid #000; padding: 4px 6px; font-size: 14px;
+  white-space: pre-wrap; pointer-events: none;
+}
+#measureLive[hidden] { display: none; }
+#measureBox { width: min(330px, calc(100% - 16px)); font-size: 14px; }
+/* Route: the distance, time and turn list, under the prompt; X removes the route. */
+#routeBox {
+  position: absolute; left: 8px; top: 40px; z-index: 4;
+  width: max-content; min-width: 200px; max-width: min(440px, calc(100% - 16px)); max-height: 38%;
+  overflow: auto; box-sizing: border-box; padding: 4px 6px;
+  background: #fff; border: 1px solid #767676; box-shadow: 1px 2px 5px rgba(0,0,0,0.2);
+}
+#routeBox[hidden] { display: none; }
+#routeText { margin: 0; padding-right: 40px; font: inherit; font-size: 13px; white-space: pre; }
+#routeClear {
+  position: sticky; top: 0; float: right; margin: -2px -4px 0 0;
+  font: inherit; font-size: 16px; min-width: 40px; min-height: 36px; background: #eee; border: 1px solid #bbb; border-radius: 4px;
+}
+#startPanel { padding: 20px 18px; font-size: 16px; }
+#startPanel h1 { font-size: 24px; }
+dialog { max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); box-sizing: border-box; }
+dialog .buttons button { min-height: 40px; font-size: 15px; }
+#recordDlg { width: min(560px, calc(100vw - 16px)); }
+#recordTable td:first-child { width: auto; white-space: normal; }
+#lookupTable { min-width: 0; width: 100%; }
+#lookupTable td, #lookupTable th { padding: 8px; }
+#cfgSelect { min-width: 0; width: 100%; }
+#statusbar { font-size: 12px; }
+#progress { width: 90px; }
+@media (max-width: 400px) {
+  .wideOnly { display: none; }                      /* Very narrow phones: only the arrows on Prev and Next. */
+  #toolbar button { padding-left: 2px; padding-right: 2px; min-width: 32px; }   /* Room for Window and Drag. */
+}
+@media (max-width: 700px) {
+  #coordText { display: none; }                    /* No mouse to point with. */
+  #statusbar { gap: 6px; }
+}
+
+/* Toolbar: a small blank spacer (a dummy button) after the dividing line. */
+#toolbar .btnRow > span.sep { flex: 0 0 1px; margin: 0 3px; }
+#toolbar .btnRow > button.spacer { visibility: hidden; flex: 0 0 8px; width: 8px; min-width: 8px; padding: 0; }
+/* Route: a line after each leg. */
+#routeText hr { border: 0; border-top: 1px solid #767676; margin: 4px 0; }
+/* Lat, Lon dialog */
+#latLonDlg .latLonGrid { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; }
+#latLonDlg input { font: inherit; font-size: 16px; width: min(200px, 50vw); box-sizing: border-box; padding: 8px; }
+#latLonHelp { margin: 0; max-width: 340px; color: #555; }
+#latLonNote { margin: 0; max-width: 340px; color: #b22222; min-height: 1.2em; }
+#latLonRemove[hidden] { display: none; }
+
+/* Manage Markups: a small panel at the upper right of the map. */
+#mkPanel { position: fixed; left: 0; top: 0; width: 280px; max-width: calc(100% - 16px); background: #fff; border: 1px solid #888; box-shadow: 0 4px 16px rgba(0,0,0,0.25); display: flex; flex-direction: column; z-index: 50; }
+#mkPanel[hidden] { display: none; }
+#mkPanel .mkHead { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 4px 10px; background: #f0f0f0; border-bottom: 1px solid #ccc; font-weight: 600; cursor: move; touch-action: none; user-select: none; }
+#mkPanel .mkHead button { border: 0; background: none; font: inherit; padding: 6px 10px; }
+#mkList { max-height: 35vh; min-height: 48px; overflow-y: auto; }
+#mkList .mkRow { display: block; width: 100%; text-align: left; border: 0; background: none; font: inherit; padding: 9px 10px; }
+#mkList .mkRow.selected { background: #dbe6ff; }
+#mkList .mkEmpty { padding: 8px 10px; color: #888; }
+#mkPanel .mkButtons { display: flex; gap: 8px; padding: 6px 8px; border-top: 1px solid #ccc; }
+#mkPanel .mkButtons button { font: inherit; min-width: 80px; padding: 6px 12px; }
+#mkDlg label { display: block; margin: 6px 0; }
+#mkDlg input[type=text] { width: 100%; box-sizing: border-box; font: inherit; }
+#mkNote { color: #b00; min-height: 1em; }
+
+/* Show my location: a round button above the zoom box. */
+#btnLocate { position: absolute; right: 8px; bottom: 44px; width: 48px; height: 48px; border-radius: 50%; border: 1px solid #999; background: #fff; color: #1e78ff; box-shadow: 0 2px 6px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; padding: 0; z-index: 4; }
+#btnLocate[hidden] { display: none; }
+/* Follow my location: solid blue while following, pale blue with a dashed edge while paused. */
+#btnLocate.follow { background: #1e78ff; border-color: #1e78ff; color: #fff; }
+#btnLocate.followPaused { background: #dbe9ff; border: 2px dashed #1e78ff; }
+#btnLocate.busy svg { animation: locatePulse 1s ease-in-out infinite; }
+@keyframes locatePulse { 50% { opacity: 0.3; } }
+
+/* Tools list: Find, Show and Route open their own entries below them (a tap). */
+#toolbar #toolsMenu button.subHead::after { content: "\25B8"; position: absolute; right: 12px; }
+#toolbar #toolsMenu .subWrap.open > button.subHead::after { content: "\25BE"; }
+#toolbar #toolsMenu .subWrap.open > button.subHead { background: #eef3ff; }
+.subMenu { display: none; padding-left: 16px; border-left: 3px solid #cce4f7; margin-left: 10px; }
+.subWrap.open > .subMenu { display: block; }
+/* Route, Area within time limit, Area by time rings: Export to Google under the route's text. */
+#routeExport { display: block; margin: 6px 0 2px; font: inherit; font-size: 15px; min-height: 38px; padding: 4px 12px; }
+#routeExport[hidden] { display: none; }
+#dtDlg input { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 8px; }
+#ringsDlg .ringRow { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 15px; }
+#ringsDlg .ringRow input { width: 22px; height: 22px; }
+#toolbar #toolsMenu #btnBookmarks::after { content: "\25B8"; position: absolute; right: 12px; }
+#toolbar #bmMenu .bmNew { display: block; }
+/* The text boxes under the prompt stay clear of the Done and End buttons at the right. */
+#measureBox { width: min(330px, calc(100% - 98px)); }
+#routeBox { max-width: min(440px, calc(100% - 98px)); }

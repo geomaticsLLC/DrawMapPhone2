@@ -326,3 +326,10 @@ dialog .buttons button { min-height: 40px; font-size: 15px; }
 /* Find Address / Street: the List of Suffixes button and list. */
 dialog .buttons button.left { margin-right: auto; }
 #suffixList { font-family: Consolas, 'Courier New', monospace; font-size: 15px; width: min(340px, 75vw); }
+/* Rotate: below the north arrow (placed by app.js), with the degrees box under it. */
+#rotateBox { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 2; }
+#rotateBox[hidden] { display: none; }
+#btnRotate { font: inherit; font-size: 15px; min-height: 36px; padding: 4px 10px; background: #fff; border: 1px solid #888; border-radius: 4px; }
+#btnRotate[aria-pressed="true"] { background: #cce4f7; border-color: #3b84d6; }
+#rotateDeg { font: inherit; font-size: 16px; width: 64px; text-align: center; padding: 4px 2px; box-sizing: border-box; }
+#rotateDeg[hidden] { display: none; }

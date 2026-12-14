@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix } from './config.js?v=37';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=37';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=37';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=37';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix } from './config.js?v=38';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=38';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=38';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=38';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -90,10 +90,11 @@ const ui = {
   pans: [...document.querySelectorAll('[data-pan]')],
   prompt: $('prompt'), measureBox: $('measureBox'), start: $('startPanel'),
   status: $('statusText'), progress: $('progress'), coords: $('coordText'),
+  rotate: $('btnRotate'), rotateDeg: $('rotateDeg'), rotateBox: $('rotateBox'),
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=37', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=38', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -135,6 +136,13 @@ const MAX_VIEWS = 100;
 let viewHistory = [], viewIndex = -1, navigating = false;
 let cosLat = 1, mapScale = 0, offsetX = 0, offsetY = 0;     // screenX = offsetX + (lon - box.minX) * cosLat * mapScale
 let dpr = 1, W = 0, H = 0;                                // Device pixel ratio and map size (device pixels).
+// Rotate: the map is turned this many degrees clockwise about the middle of the map (0 = north up).
+// Everything on the map is drawn north up (the "map frame") and then turned; taps are turned back.
+let rotation = 0;
+let rotateMode = false;                // Rotate is on: a one-finger drag on the map turns it.
+let rotating = null;                  // A rotate drag: {a0 (finger angle at the start), r0 (rotation then)}.
+let northArrowBox = null;             // The north arrow's box on the screen: a tap puts north back up.
+let arrowTap = false;                 // The finger went down on the north arrow.
 
 let mapImage = null, mapImageView = null;                 // ImageBitmap and the view it was drawn for.
 let renderBusy = false, renderingView = null, failedView = null;
@@ -330,6 +338,8 @@ function resetMap() {
   setMeasureMode(false);
   setZoomWindowMode(false);
   setDragMode(false);
+  setRotateMode(false);
+  rotation = 0;
   setRouteMode(false);
   clearRoute();
   goTo = null;                         // Lat, Lon dot.
@@ -385,8 +395,9 @@ function showFullExtent() {
 
 function pan(dx, dy) {
   if (!data || mapScale <= 0) return;
-  centerLon += dx * PAN_FRACTION * W / (cosLat * mapScale);
-  centerLat += dy * PAN_FRACTION * H / mapScale;
+  const f = unturn(dx * PAN_FRACTION * W, -dy * PAN_FRACTION * H);   // The screen direction, in the map frame.
+  centerLon += f.x / (cosLat * mapScale);
+  centerLat -= f.y / mapScale;
   recordView();
   invalidate();
 }
@@ -466,12 +477,13 @@ function currentView(margin, shift) {
     ox: offsetX - box.minX * kx + margin + shift.x,
     oy: offsetY + box.maxY * mapScale + margin + shift.y,
     width: W + 2 * margin, height: H + 2 * margin, dpr, vis: layerVisible.map((v) => (v ? 1 : 0)).join(''), labels: labelsVersion,
+    rot: rotation,                       // Street labels are kept upright on the turned map.
   };
 }
 
 function sameView(a, b) {
   return a && b && a.ox === b.ox && a.oy === b.oy && a.kx === b.kx && a.ky === b.ky &&
-    a.width === b.width && a.height === b.height && a.dpr === b.dpr && a.vis === b.vis && a.labels === b.labels;
+    a.width === b.width && a.height === b.height && a.dpr === b.dpr && a.vis === b.vis && a.labels === b.labels && a.rot === b.rot;
 }
 
 function targetView() {
@@ -553,10 +565,12 @@ function paint() {
   // Start a new background drawing if the view has changed (not while dragging: the overscan
   // margin is shown meanwhile, and the map is redrawn when the button is released).
   const target = targetView();
-  if (!dragging && !pinch && (!mapImage || !sameView(mapImageView, target)) && !(renderBusy && sameView(renderingView, target)) &&
+  if (!dragging && !pinch && !rotating && (!mapImage || !sameView(mapImageView, target)) && !(renderBusy && sameView(renderingView, target)) &&
       !sameView(failedView, target)) {
     startRender(target);
   }
+  ctx.save();
+  turnContext();              // The map and everything on it turn with Rotate; the legend, scale bar and north arrow do not.
   if (mapImage) drawMapImage();
   if (found) drawFound();
   if (highlight) drawHighlight();
@@ -568,6 +582,7 @@ function paint() {
   drawMyLocation();           // Show my location.
   drawRoute();
   drawZoomWindow();
+  ctx.restore();
   if (!dragging) scheduleSaveLastView();
   const R = furnitureRect();
   const legendRight = drawLegend(R);
@@ -581,6 +596,10 @@ function paint() {
  * window.  The whole canvas if the frame is off the screen.
  */
 function furnitureRect() {
+  if (rotation) {             // The turned frame is not a rectangle on the screen; below the prompt, so it does not hide the north arrow.
+    const top = ui.prompt.hidden ? 0 : Math.min(H / 2, (ui.prompt.offsetTop + ui.prompt.offsetHeight + 4) * dpr);
+    return { left: 0, top, right: W, bottom: H };
+  }
   const box = data.searchBox;
   const a = toScreen(box.minX, box.maxY), b = toScreen(box.maxX, box.minY);
   const r = {
@@ -1221,12 +1240,22 @@ function drawNorthArrow(R) {
   ctx.font = uiFont(1.3, true);
   ctx.textBaseline = 'top';
   const nW = ctx.measureText('N').width, nH = 20 * dpr;
-  const cx = R.right - margin - Math.max(w, nW) / 2;
+  let cx = R.right - margin - Math.max(w, nW) / 2;
   const nTop = R.top + margin;
   const top = nTop + nH;
-  const bw = Math.max(w, nW) + 8 * dpr;
+  let bw = Math.max(w, nW) + 8 * dpr, bh = nH + h + 8 * dpr, bx = cx - bw / 2, by = nTop - 4 * dpr;
+  if (rotation) { cx -= (bh - bw) / 2; bx = cx - bh / 2; bw = bh; }   // Turned: a square box (same right edge), so the arrow fits at any angle.
   ctx.fillStyle = 'rgba(255,255,255,0.784)';
-  ctx.fillRect(cx - bw / 2, nTop - 4 * dpr, bw, nH + h + 8 * dpr);
+  ctx.fillRect(bx, by, bw, bh);
+  northArrowBox = { left: bx, top: by, right: bx + bw, bottom: by + bh };
+  placeRotateBox();
+  ctx.save();
+  if (rotation) {
+    const mx = bx + bw / 2, my = by + bh / 2;
+    ctx.translate(mx, my);
+    ctx.rotate(rotation * Math.PI / 180);
+    ctx.translate(-mx, -my);
+  }
   const tip = [cx, top], notch = [cx, top + h * 0.75], left = [cx - w / 2, top + h], right = [cx + w / 2, top + h];
   const poly = (pts, fill) => {
     ctx.beginPath();
@@ -1246,6 +1275,7 @@ function drawNorthArrow(R) {
   ctx.stroke();
   ctx.fillStyle = '#000';
   ctx.fillText('N', cx - nW / 2, nTop);
+  ctx.restore();
 }
 
 /**
@@ -1344,7 +1374,7 @@ function drawLegend(R) {
 // Modes: ID, Measure Dist, Window and Drag exclude each other.
 function setCursor() {
   canvas.classList.toggle('cross', idMode || measureMode || zoomWindowMode || routeMode || copyMode || markupMode || driveMode);
-  canvas.classList.toggle('grab', dragMode);
+  canvas.classList.toggle('grab', dragMode || rotateMode);
 }
 
 /** Drag: the left button held down on the map moves the map (same scale). */
@@ -1365,6 +1395,7 @@ function setDragMode(on) {
 function showPrompt(text) {
   ui.prompt.textContent = text;
   ui.prompt.hidden = text.length === 0;
+  if (rotation) invalidate();           // The turned map's north arrow sits below the prompt.
 }
 
 function setIdMode(on) {
@@ -1638,7 +1669,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=37', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=38', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2256,6 +2287,118 @@ function setStatus(text) {
 
 // ======================================================================================
 // Mouse and keyboard
+// ---- Rotate ----
+/** A screen vector (device pixels) turned back into the map frame. */
+function unturn(x, y) {
+  if (!rotation) return { x, y };
+  const a = -rotation * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return { x: x * c - y * s, y: x * s + y * c };
+}
+
+/** The map-frame position (north up) under a screen position. */
+function toFrame(p) {
+  if (!rotation) return p;
+  const v = unturn(p.x - W / 2, p.y - H / 2);
+  return { x: W / 2 + v.x, y: H / 2 + v.y };
+}
+
+/** Turn the drawing context about the middle of the map (the map is drawn north up after this). */
+function turnContext() {
+  if (!rotation) return;
+  ctx.translate(W / 2, H / 2);
+  ctx.rotate(rotation * Math.PI / 180);
+  ctx.translate(-W / 2, -H / 2);
+}
+
+/** Draw a text (draw()) turned back about (x, y), so it reads upright on the turned map. */
+function uprightAt(x, y, draw) {
+  if (!rotation) { draw(); return; }
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-rotation * Math.PI / 180);
+  ctx.translate(-x, -y);
+  draw();
+  ctx.restore();
+}
+
+function pointerAngle(p) { return Math.atan2(p.y - H / 2, p.x - W / 2); }
+
+function onNorthArrow(p) {
+  const b = northArrowBox;
+  return !!b && p.x >= b.left && p.x <= b.right && p.y >= b.top && p.y <= b.bottom;
+}
+
+/** Set the rotation (degrees clockwise, kept from 0 to 360). */
+function setRotation(deg) {
+  if (!Number.isFinite(deg)) return;
+  let r = ((deg % 360) + 360) % 360;
+  if (Math.abs(r) < 1e-9 || Math.abs(r - 360) < 1e-9) r = 0;
+  if (r === rotation) return;
+  rotation = r;
+  showRotation();
+  invalidate();
+}
+
+/** The degrees box below Rotate: shown while Rotate is on or the map is turned. */
+function showRotation() {
+  const box = ui.rotateDeg;
+  box.hidden = rotation === 0 && !rotateMode;
+  if (document.activeElement !== box) box.value = `${Math.round(rotation * 10) / 10}°`;
+}
+
+/** The Rotate button and the degrees box go just below the north arrow. */
+function placeRotateBox() {
+  const b = northArrowBox, el = ui.rotateBox;
+  el.hidden = !data || !b;
+  if (el.hidden) return;
+  el.style.left = `${(b.left + b.right) / 2 / dpr - el.offsetWidth / 2}px`;
+  el.style.top = `${b.bottom / dpr + 6}px`;
+}
+
+function setRotateMode(on) {
+  if (on === rotateMode) return;
+  rotateMode = on;
+  ui.rotate.setAttribute('aria-pressed', String(on));
+  setCursor();
+  showRotation();
+  showPrompt(on ? 'Rotate: drag one finger on the map to turn it, or type the degrees below Rotate.  Tap the North arrow for north up.' : '');
+}
+
+function endRotateDrag() {
+  if (!rotating) return;
+  rotating = null;
+  canvas.classList.remove('move');
+  invalidate();                        // The map is drawn again, with its street labels upright.
+}
+
+/** North arrow: north back up; the degrees box goes away. */
+function northUp() {
+  setRotateMode(false);
+  setRotation(0);
+  showRotation();
+}
+
+ui.rotate.onclick = () => {
+  if (!data) return;
+  if (!rotateMode) endOtherTools(ui.rotate);
+  setRotateMode(!rotateMode);
+};
+ui.rotateDeg.onkeydown = (e) => {
+  e.stopPropagation();                 // Typing here is not a map shortcut.
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    setRotation(parseFloat(ui.rotateDeg.value.replace(/[^\d.+-]/g, '')));
+    ui.rotateDeg.blur();
+    showRotation();
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    ui.rotateDeg.blur();
+    showRotation();
+  }
+};
+ui.rotateDeg.onfocus = () => ui.rotateDeg.select();
+ui.rotateDeg.onblur = () => showRotation();
+
 function eventPos(e) {
   const r = canvas.getBoundingClientRect();
   return { x: (e.clientX - r.left) * dpr, y: (e.clientY - r.top) * dpr };
@@ -2285,15 +2428,16 @@ function zoomAbout(p, z) {
 
 function startPinch() {
   if (dragging) endDrag();
+  if (rotating) endRotateDrag();
   if (zoomWindowMode && zoomCornerSet) { zoomCornerSet = false; showPrompt(ZOOM_PROMPT_1); }
-  const [a, b] = [...touches.values()];
+  const [a, b] = [...touches.values()].map(toFrame);
   computeTransform(W, H);
   pinch = { d0: Math.max(1, dist(a, b)), z0: zoomFactor, ll0: screenToLatLon(mid(a, b)) };
   lastTap = null;
 }
 
 function movePinch() {
-  const [a, b] = [...touches.values()];
+  const [a, b] = [...touches.values()].map(toFrame);
   placeAt(pinch.ll0, mid(a, b), pinch.z0 * dist(a, b) / pinch.d0);
   ui.zoomLabel.textContent = zoomText();
   invalidate();
@@ -2309,15 +2453,21 @@ function endPinch() {
 canvas.addEventListener('pointerdown', (e) => {
   canvas.focus();
   if (!data || mapScale <= 0) return;
-  const p = eventPos(e);
-  touches.set(e.pointerId, p);
+  const sp = eventPos(e), p = toFrame(sp);
+  touches.set(e.pointerId, sp);
   try { canvas.setPointerCapture(e.pointerId); } catch { /* Not capturable. */ }
   if (touches.size === 2) { legendClick = -1; startPinch(); return; }
   if (touches.size > 2 || pinch || pinchEnded || e.button !== 0) return;
   lastDragMoved = false;
   // A tap on a legend row turns its layer off or on (whatever tool is active).
-  legendClick = legendRowAt(p);
+  legendClick = legendRowAt(sp);
   if (legendClick >= 0) return;
+  if (onNorthArrow(sp)) { arrowTap = true; return; }   // A tap on the north arrow puts north back up.
+  if (rotateMode) {                                   // Rotate: the drag turns the map about its middle.
+    rotating = { a0: pointerAngle(sp), r0: rotation };
+    canvas.classList.add('move');
+    return;
+  }
   if (zoomWindowMode) { zoomWindowClick(0, p); return; }
   dragging = true;
   dragMoved = false;
@@ -2328,10 +2478,14 @@ canvas.addEventListener('pointerdown', (e) => {
 
 canvas.addEventListener('pointermove', (e) => {
   if (!data || mapScale <= 0) return;
-  const p = eventPos(e);
-  if (touches.has(e.pointerId)) touches.set(e.pointerId, p);
+  const sp = eventPos(e), p = toFrame(sp);
+  if (touches.has(e.pointerId)) touches.set(e.pointerId, sp);
   if (pinch) { if (touches.size >= 2) movePinch(); return; }
-  if (e.pointerType === 'mouse') canvas.classList.toggle('legendRow', !dragging && legendRowAt(p) >= 0);
+  if (e.pointerType === 'mouse') canvas.classList.toggle('legendRow', !dragging && !rotating && (legendRowAt(sp) >= 0 || onNorthArrow(sp)));
+  if (rotating) {
+    setRotation(Math.round(rotating.r0 + (pointerAngle(sp) - rotating.a0) * 180 / Math.PI));
+    return;
+  }
   if (dragging) {
     const dx = p.x - dragStart.x, dy = p.y - dragStart.y;
     if (!dragMoved && (Math.abs(dx) > dragSlop || Math.abs(dy) > dragSlop)) {
@@ -2366,12 +2520,18 @@ function pointerEnd(e, cancelled) {
 }
 
 canvas.addEventListener('pointerup', (e) => {
-  if (pointerEnd(e, false) || !data) { legendClick = -1; return; }
-  const p = eventPos(e);
+  if (pointerEnd(e, false) || !data) { legendClick = -1; arrowTap = false; return; }
+  if (rotating) { endRotateDrag(); return; }
+  const sp = eventPos(e), p = toFrame(sp);
+  if (arrowTap) {                        // Lifted on the north arrow: north back up.
+    arrowTap = false;
+    if (e.button === 0 && onNorthArrow(sp)) northUp();
+    return;
+  }
   if (legendClick >= 0) {                // Lifted on the same legend row: a tap on it.
     const row = legendClick;
     legendClick = -1;
-    if (e.button === 0 && legendRowAt(p) === row) toggleLayer(row);
+    if (e.button === 0 && legendRowAt(sp) === row) toggleLayer(row);
     return;
   }
   if (zoomWindowMode) {
@@ -2402,8 +2562,8 @@ canvas.addEventListener('pointerup', (e) => {
     finishRoute();                      // Right-click finishes the route, as Done.
   }
 });
-canvas.addEventListener('pointercancel', (e) => { legendClick = -1; pointerEnd(e, true); });
-canvas.addEventListener('lostpointercapture', endDrag);
+canvas.addEventListener('pointercancel', (e) => { legendClick = -1; arrowTap = false; endRotateDrag(); pointerEnd(e, true); });
+canvas.addEventListener('lostpointercapture', () => { endDrag(); endRotateDrag(); });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 // Distance, Area: the rubber-band line goes when the mouse leaves the map.
 canvas.addEventListener('pointerleave', () => {
@@ -2439,7 +2599,7 @@ canvas.addEventListener('wheel', (e) => {
   wheelDelta -= notches * 100;
   const newZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoomFactor * 2 ** notches));
   if (newZoom === zoomFactor) return;
-  const ll = screenToLatLon(eventPos(e));
+  const ll = screenToLatLon(toFrame(eventPos(e)));
   centerLon = ll.lon;
   centerLat = ll.lat;
   followZoomed();
@@ -2450,6 +2610,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
   if (!ui.toolsMenu.hidden) closeToolsMenu();
   else if (!ui.bmMenu.hidden) closeBookmarkMenu();
+  else if (rotateMode) setRotateMode(false);
   else if (idMode) setIdMode(false);
   else if (copyMode) setCopyMode(false);
   else if (markupMode) setMarkupMode(false);
@@ -2515,6 +2676,7 @@ function endOtherTools(keep) {
   if (driveMode && keep !== (driveBeyond ? ui.rings : ui.driveTime)) setDriveMode(false);
   if (copyMode && keep !== ui.copyLatLon) setCopyMode(false);
   if (markupMode && keep !== ui.markups) setMarkupMode(false);
+  if (rotateMode && keep !== ui.rotate) setRotateMode(false);
 }
 
 // ---- Last view (restored at the next visit) ----
@@ -2807,7 +2969,7 @@ function drawMarks() {
     ctx.lineWidth = 2 * dpr;
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(name, x, y + dpr);
+    uprightAt(x, y, () => ctx.fillText(name, x, y + dpr));
   }
   ctx.restore();
 }
@@ -3053,11 +3215,13 @@ function drawOneMarkup(m) {
   }
   // The text to the right of the point (or of the middle of the line), with a white halo.
   const x = at.x + r + 4 * dpr, y = at.y + 4 * dpr;
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth = 4 * dpr;
-  ctx.strokeText(m.text, x, y);
-  ctx.fillStyle = MARKUP_COLOR;
-  ctx.fillText(m.text, x, y);
+  uprightAt(at.x, at.y, () => {
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 4 * dpr;
+    ctx.strokeText(m.text, x, y);
+    ctx.fillStyle = MARKUP_COLOR;
+    ctx.fillText(m.text, x, y);
+  });
 }
 
 /** The point halfway along a polyline (by length on the screen). */
@@ -3403,7 +3567,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=37');
+    const m = await import('./testhooks.js?v=38');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

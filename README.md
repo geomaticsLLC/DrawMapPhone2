@@ -1,8 +1,8 @@
 # DrawMap Phone
 
-DrawMap for phones and tablets: https://geomaticsllc.github.io/DrawMap-Phone/?data=maine
+DrawMap for phones and tablets: https://geomaticsllc.github.io/DrawMapPhone2/?data=maine
 
-It is the [DrawMap web page](https://github.com/geomaticsLLC/DrawMap) made for touch screens. It draws the
+It is the [DrawMap web page](https://github.com/geomaticsLLC/DrawMapWeb2) made for touch screens. It draws the
 same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill colors, Find, Find Route).
 The point symbols (`LAYERn_SYMBOL_TYPE`) are `DOT`, `SQUARE`, `TRIANGLE`, `DIAMOND`, `CROSS` and `STAR`.
 
@@ -17,7 +17,7 @@ LAYER1_COLOR_FIELD=ELEV
 LAYER1_COLOR_RANGES=0-100:BLUE, 100-500:GREEN, 500+:RED
 ```
 
-All the rules are in the [DrawMap README](https://github.com/geomaticsLLC/DrawMap#colors-by-value-color_field).
+All the rules are in the [DrawMap README](https://github.com/geomaticsLLC/DrawMapWeb2#colors-by-value-color_field).
 
 ## Using it
 
@@ -82,9 +82,10 @@ NAD_1983_StatePlane_Maine_West_FIPS_1802_Feet) are drawn; the projection is read
 
 ## Data
 
-This site has no map data of its own. `?data=maine` reads the files published with the DrawMap web
-page (`DrawMap/data/maine/`, listed in its `files.json`), so both sites always show the same data:
-update the data there only. The phone downloads the .shp and .shx files (about 70 MB for Maine), so
+This site has no map data of its own. `?data=maine` reads the files published with the DrawMapWeb2
+page (`DrawMapWeb2/data/maine/`; this site's `data/maine/files.json`, written by
+`tools\make-manifest.ps1`, lists them with their addresses there), so both sites always show the
+same data: update the data there only, then run `tools\make-manifest.ps1` here. The phone downloads the .shp and .shx files (about 70 MB for Maine), so
 Wi-Fi is better than a cellular connection. Records (.dbf) are read only a piece at a time. The
 street names for the labels come from a small names file, `ME_E911ROADS.labels` (about 0.8 MB),
 written by the Windows DrawMap, so the 70 MB roads .dbf file is not downloaded.
@@ -99,7 +100,7 @@ powershell -ExecutionPolicy Bypass -File tools\devserver.ps1 -Port 8768
 ```
 
 Then open http://localhost:8768/?data=maine. The test server serves the sample data from
-`..\DrawMapWeb\data` at `/DrawMap/data/`, as GitHub Pages does. In Edge or Chrome, press F12 and turn
+`..\DrawMapWeb2\data` at `/DrawMapWeb2/data/`, as GitHub Pages does. In Edge or Chrome, press F12 and turn
 on the device toolbar (Ctrl+Shift+M) to see a phone-sized screen.
 
 After changing a .js or .css file, run `tools\set-version.ps1 <n>` with a new number so phones load the

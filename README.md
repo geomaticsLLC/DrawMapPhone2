@@ -107,6 +107,14 @@ Wi-Fi is better than a cellular connection. Records (.dbf) are read only a piece
 street names for the labels come from a small names file, `ME_E911ROADS.labels` (about 0.8 MB),
 written by the Windows DrawMap, so the 70 MB roads .dbf file is not downloaded.
 
+The one file kept here is `data/maine/DrawMap_LinesAndPoints.txt`: it wins over the DrawMapWeb2 copy,
+so the phone's settings can differ from the web page's. Like that copy it has a commented-out stub
+line (starting with an apostrophe) for each newer setting, for every layer, for example
+`'LAYER1_MAPTIP_FORMAT={RD1} & {RD2}`, `'LAYER1_MIN_SCALE=` and `'LAYER1_MAX_SCALE=`; they change
+nothing until the apostrophe is removed and a value filled in. The phone has no Counts within a box,
+so it reads the `COUNT_GROUP` and `COUNT_SUM` stubs but does not use them. After changing the file,
+run `tools\make-manifest.ps1` and publish.
+
 Phones cannot open folders. On a computer, **Open Folder…** on the start page opens your own folder of Shape files
 as in the DrawMap web page.
 

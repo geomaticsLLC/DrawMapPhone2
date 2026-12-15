@@ -59,7 +59,7 @@ All the rules are in the [DrawMap README](https://github.com/geomaticsLLC/DrawMa
   current scale. (Google's **Share** link does not hold the location, so copy the numbers.)
 
 The toolbar is one row: Full, +, −, a dividing line, ◀ Prev, Next ▶, Window, Drag and **Tools ▾** (on narrow
-phones Prev and Next show only their arrows). Tools lists, in groups separated by lines: ID; Find ▸, Show ▸,
+phones Prev and Next show only their arrows). Tools lists, in groups separated by lines: ID, MapTips ▸ (only when a layer has MapTips); Find ▸, Show ▸,
 Route ▸; Bookmarks, Markups; Google Map; Show my location, Follow my location; and the help. Choosing a tool turns the other tools off; zooming, moving the map, Prev, Next, Show my location, Follow my location, Launch Google Map and Manage Bookmarks do not. A tool that is on (Find Route, Follow my location, Copy Lat Lon, Measure Distance, Measure Area,
 ID) has a check mark in the list.
 
@@ -69,9 +69,14 @@ labels are left out, and a name is not repeated within about 3 inches. The layer
 `LAYERn_LABEL_FIELDS` (for example `StreetName,Suffix`, joined with spaces) and
 `LAYERn_LABEL_SCALE` (feet to the inch: 500 for Maine, default 200), as in the DrawMap web page.
 
-MapTips (`LAYERn_MAPTIP`, the box with a feature's fields when the mouse rests on it) need a mouse, so
-the phone version has none: it accepts the settings and ignores them. Use **ID** to see a feature's
-fields. The settings are in the [DrawMap README](https://github.com/geomaticsLLC/DrawMapWeb2#maptips-maptip).
+MapTips (`LAYERn_MAPTIP`): on a computer the box with a feature's fields shows when the mouse rests
+on it; the phone has no mouse, so a tap shows it. With no tool on (Drag is a tool here), tap a road or a
+point of a layer with MapTips: a small box above it shows the fields, for example `MAIN ST`. It goes at
+the next touch or when the map moves; a double-tap still zooms in. **Tools ▾ → MapTips** (there only
+when a layer has `LAYERn_MAPTIP`) lists those layers with a check mark for each one that is on, and
+**All On** and **All Off**; the speech bubble after the check box in the legend does the same (gold: on,
+white with a red slash: off). The choice is kept in the phone's browser, one set per data set. The
+settings are in the [DrawMap README](https://github.com/geomaticsLLC/DrawMapWeb2#maptips-maptip).
 
 Find Route uses the road network file (`ME_E911ROADS.rgraph`, about 31 MB) built by the Windows DrawMap.
 It is downloaded the first time Find Route is chosen, not when the map opens.

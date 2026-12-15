@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>DrawMap Phone</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23ffffcc'/%3E%3Cpath d='M1 12 L6 6 L10 9 L15 3' stroke='gray' stroke-width='1.5' fill='none'/%3E%3Ccircle cx='6' cy='6' r='1.6' fill='red'/%3E%3Ccircle cx='10' cy='9' r='1.6' fill='red'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/app.css?v=42">
+  <link rel="stylesheet" href="css/app.css?v=43">
 </head>
 <body>
   <div id="toolbar" role="toolbar" aria-label="Map tools">
@@ -27,6 +27,10 @@
       <button id="btnTools" class="id" aria-haspopup="menu" aria-expanded="false" title="ID, Find, Show, Route, Bookmarks, Markups, Google Map, my location and help">Tools &#9662;</button>
       <div id="toolsMenu" class="dropMenu" role="menu" hidden>
         <button id="btnId" class="menuItem toggle" role="menuitemcheckbox" aria-pressed="false" disabled>ID</button>
+        <div class="subWrap" id="mapTipWrap" hidden>
+          <button class="menuItem subHead" type="button" aria-expanded="false">MapTips</button>
+          <div class="subMenu" role="menu"><div id="mapTipItems"><!-- One entry per MAPTIP layer, All On, All Off (app.js). --></div></div>
+        </div>
         <hr>
         <div class="subWrap">
           <button class="menuItem subHead" type="button" aria-expanded="false">Find</button>
@@ -209,6 +213,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=42"></script>
+  <script type="module" src="js/app.js?v=43"></script>
 </body>
 </html>

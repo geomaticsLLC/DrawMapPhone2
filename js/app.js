@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix } from './config.js?v=42';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=42';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=42';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=42';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix } from './config.js?v=43';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=43';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=43';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=43';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -46,7 +46,9 @@ const HELP_TEXT =
   'The screen stays on if the phone allows it; following stops while the phone is locked or another app is in front.\n' +
   'Tools ▾ opens a list (Find, Show and Route open their own entries below them):\n' +
   '  ID: then tap near a road or a point to see its record.  Close keeps ID on for the next tap; Cancel (or choosing ID again) stops it.\n' +
-  '  (MapTips, the box with a feature\'s fields when a mouse rests on it in the computer version, need a mouse, so the phone has none: use ID instead.)\n' +
+  '  MapTips (only when a layer has them): with no tool on, tap a road or a point and a small box shows a few of its fields, for example the street name.  ' +
+  'It goes at the next touch.  MapTips lists those layers: tap one to turn its MapTips off or on, or All On, All Off.  ' +
+  'The speech bubble after the layer\'s check box in the legend does the same (gold: on; white with a red slash: off).\n' +
   '  Find > Address…: type a house number and street (for example 25 Main St), and a comma and the town if needed; a red dot marks the number on the street.\n' +
   '  Find > Street…, Intersection…: type a name (or two names separated by & for where they meet), then pick one of the matches.\n' +
   '  Find > Lat-Lon…: type a latitude and longitude (or paste ones copied in Google Maps); Go to centers the map there with a yellow dot.\n' +
@@ -95,7 +97,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=42', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=43', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -193,6 +195,7 @@ let lastViewSaved = '', lastViewTimer = 0;
 let layerVisible = [];                // One per layer, LAYER1 first.
 let legendRows = [];                  // Legend rows on the canvas {x, y, w, h}, LAYER1 first (for clicks).
 let legendClick = -1;                 // Legend row the finger (or mouse) went down on, or -1.
+let tipClick = -1;                    // Legend MapTip bubble the finger went down on, or -1.
 let highlight = null, highlightTimer = 0;
 let dragging = false, dragStart = { x: 0, y: 0 }, dragOffset = { x: 0, y: 0 }, dragMoved = false, lastDragMoved = false;
 let wheelDelta = 0;
@@ -286,6 +289,7 @@ async function openFolder(folder) {
   markupKey = 'drawmap.markups:' + folder.name;
   markupCache = null;
   layersKey = 'drawmap.layers:' + folder.name;
+  mapTipsKey = 'drawmap.maptips:' + folder.name;
   lastViewKey = 'drawmap.lastview:' + folder.name;
   await loadLayers(c);
 }
@@ -327,6 +331,7 @@ async function loadLayers(c) {
   setStatus(loadStatus);
   loadLayerVisibility();
   setupLookup();
+  setupMapTips();                   // MapTips: the switches and Tools > MapTips.
   setupRouting(c);
   showFullExtent();
   restoreLastView();
@@ -589,6 +594,7 @@ function paint() {
   const legendRight = drawLegend(R);
   drawScaleBar(scaleBarRect(R), legendRight);
   drawNorthArrow(R);
+  drawMapTip();               // MapTips: on top of everything, upright.
 }
 
 /**
@@ -1288,6 +1294,7 @@ function drawNorthArrow(R) {
 const LEGEND_TITLE = 'LEGEND';
 function drawLegend(R) {
   legendRows = [];
+  legendTipRects = cfg ? cfg.layers.map(() => null) : [];
   if (!cfg || !data) return 0;
   const pxPerMm = 96 * dpr / 25.4;
   const margin = 4 * pxPerMm, pad = 4 * dpr, gap = 6 * dpr;
@@ -1319,7 +1326,8 @@ function drawLegend(R) {
   const titleW = ctx.measureText(LEGEND_TITLE).width, titleH = textH + 4 * dpr;
   ctx.font = uiFont();
   const checkW = Math.max(9 * dpr, Math.round(textH * 0.75));
-  const sx = pad + checkW + gap;   // Symbol sample, right of the check box.
+  const tipW = cfg.layers.some((_, k) => hasMapTip(k)) ? checkW + gap : 0;   // The column of MapTip bubbles.
+  const sx = pad + checkW + gap + tipW;   // Symbol sample, right of the check box (and the MapTip bubble).
   const boxW = Math.max(sx + sampleW + gap + textW + pad, pad + titleW + pad);
   const boxH = pad + titleH + rows.reduce((s, r) => s + r.h, 0) + pad;
   const x0 = Math.round(R.left + margin), y0 = Math.round(R.bottom - margin - boxH);
@@ -1339,6 +1347,11 @@ function drawLegend(R) {
     if (r.first) {
       legendRows.push({ x: x0, y, w: boxW, h: r.h });
       drawCheckBox(Math.round(x0 + pad), Math.round(cy - checkW / 2), checkW, visible);
+      if (hasMapTip(r.k)) {                                  // The MapTip bubble (on or off).
+        const t = { x: Math.round(x0 + pad + checkW + gap), y: Math.round(cy - checkW / 2), w: checkW, h: checkW };
+        legendTipRects[r.k] = t;
+        drawMapTipToggle(t.x, t.y, t.w, isMapTipOn(r.k), visible);
+      }
     } else {
       legendRows[r.k].h += r.h;                             // A click on a range's row is a click on its layer.
     }
@@ -1671,7 +1684,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=42', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=43', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2467,10 +2480,13 @@ canvas.addEventListener('pointerdown', (e) => {
   const sp = eventPos(e), p = toFrame(sp);
   touches.set(e.pointerId, sp);
   try { canvas.setPointerCapture(e.pointerId); } catch { /* Not capturable. */ }
-  if (touches.size === 2) { legendClick = -1; startPinch(); return; }
+  if (touches.size === 2) { legendClick = -1; tipClick = -1; hideMapTip(); startPinch(); return; }
   if (touches.size > 2 || pinch || pinchEnded || e.button !== 0) return;
   lastDragMoved = false;
   // A tap on a legend row turns its layer off or on (whatever tool is active).
+  hideMapTip();
+  tipClick = legendTipAt(sp);           // The MapTip bubble in a legend row: that layer's MapTips on or off.
+  if (tipClick >= 0) return;
   legendClick = legendRowAt(sp);
   if (legendClick >= 0) return;
   if (onNorthArrow(sp)) { arrowTap = true; return; }   // A tap on the north arrow puts north back up.
@@ -2531,12 +2547,18 @@ function pointerEnd(e, cancelled) {
 }
 
 canvas.addEventListener('pointerup', (e) => {
-  if (pointerEnd(e, false) || !data) { legendClick = -1; arrowTap = false; return; }
+  if (pointerEnd(e, false) || !data) { legendClick = -1; tipClick = -1; arrowTap = false; return; }
   if (rotating) { endRotateDrag(); return; }
   const sp = eventPos(e), p = toFrame(sp);
   if (arrowTap) {                        // Lifted on the north arrow: north back up.
     arrowTap = false;
     if (e.button === 0 && onNorthArrow(sp)) northUp();
+    return;
+  }
+  if (tipClick >= 0) {                  // Lifted on the same MapTip bubble: its layer's MapTips on or off.
+    const row = tipClick;
+    tipClick = -1;
+    if (e.button === 0 && legendTipAt(sp) === row) setMapTip(row, !isMapTipOn(row));
     return;
   }
   if (legendClick >= 0) {                // Lifted on the same legend row: a tap on it.
@@ -2566,6 +2588,7 @@ canvas.addEventListener('pointerup', (e) => {
       zoomAbout(p, zoomFactor * 2);         // Double-tap: zoom in on that place.
     } else {
       lastTap = { t: e.timeStamp, x: p.x, y: p.y };
+      if (!dragMode) updateMapTip(p);       // MapTips: the feature tapped (not in Drag, where a finger only moves the map).
     }
   } else if (e.button === 2 && measureMode) {
     finishMeasurement();                // Right-click finishes the measurement, as Done.
@@ -2573,7 +2596,7 @@ canvas.addEventListener('pointerup', (e) => {
     finishRoute();                      // Right-click finishes the route, as Done.
   }
 });
-canvas.addEventListener('pointercancel', (e) => { legendClick = -1; arrowTap = false; endRotateDrag(); pointerEnd(e, true); });
+canvas.addEventListener('pointercancel', (e) => { legendClick = -1; tipClick = -1; arrowTap = false; endRotateDrag(); pointerEnd(e, true); });
 canvas.addEventListener('lostpointercapture', () => { endDrag(); endRotateDrag(); });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 // Distance, Area: the rubber-band line goes when the mouse leaves the map.
@@ -2674,7 +2697,7 @@ $('toolbar').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || b === ui.tools) return;
   const notTools = [ui.google, ui.bookmarks, $('btnLocateMenu'), $('btnFollow'), $('btnHelp')];
-  if (b === ui.zoomWindow || b === ui.drag || (b.closest('#toolsMenu') && !notTools.includes(b) && !b.classList.contains('subHead'))) endOtherTools(b);
+  if (b === ui.zoomWindow || b === ui.drag || (b.closest('#toolsMenu') && !notTools.includes(b) && !b.classList.contains('subHead') && !b.closest('#mapTipItems'))) endOtherTools(b);
 });
 
 /** End every tool except keep's (the toolbar button or Tools item just chosen). */
@@ -2786,6 +2809,7 @@ function toggleLayer(k) {
   layerVisible[k] = !layerVisible[k];
   if (!layerVisible[k] && highlight && highlight.layerIndex === k) highlight = null;
   saveLayerVisibility();
+  hideMapTip();
   const lc = cfg.layers[k];
   setStatus(`${lc.name} (${lc.shapePath.split(/[\\/]/).pop().replace(/\.shp$/i, '')}) ${layerVisible[k] ? 'shown' : 'hidden'}.`);
   invalidate();
@@ -2810,6 +2834,227 @@ function drawCheckBox(x, y, size, checked) {
   ctx.stroke();
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'miter';
+}
+
+// ---- MapTips (LAYERn_MAPTIP) ----
+// The phone has no mouse to rest on a feature, so a tap shows the MapTip: when no tool that uses
+// taps is on (ID, Distance, Route, ...; Drag neither), a tap within MAPTIP_FEET of a feature of a
+// layer with MAPTIP (shown, and its MapTips switched on) shows a small box above the feature with
+// its MAPTIP fields side by side on one line, in the layer's MAPTIP_COLOR at MAPTIP_OPACITY
+// (default the LEGEND box's white at 78%), with the LEGEND box's thin border.  It goes at the next
+// touch, when the map moves or zooms; a tap near another feature shows that one, a double-tap
+// still zooms in.  Only the record tapped is read from the .DBF (see mapTip in worker.js).  As
+// DrawMapWeb2, where the mouse resting on a feature shows it.
+// Each MAPTIP layer's MapTips are switched on or off with the speech bubble in its legend row or
+// with Tools > MapTips (one entry per layer, All On, All Off); the switches are kept in this
+// browser for each data folder, like the layers' own on/off.  Every MAPTIP layer starts on.
+const MAPTIP_FEET = 10;
+let mapTip = null;              // {text, x, y (screen, upright), back, lift, key}
+let mapTipBusy = false;         // A request is out ...
+let mapTipNext = null;          // ... and the latest mouse position waits for it.
+let mapTipGen = 0;              // Raised when the box is hidden, so an answer still on its way is dropped.
+let mapTipError = false;        // A MapTip problem was shown (once per folder).
+let mapTipOn = [];
+let mapTipsKey = '';            // localStorage key of the open data folder's MapTip switches.
+let legendTipRects = [];        // Per layer: its legend bubble {x, y, w, h}, or null.
+let legendTipHover = -1;
+
+function hasMapTip(k) { return !!cfg && k >= 0 && k < cfg.layers.length && cfg.layers[k].mapTipFields.length > 0; }
+function isMapTipOn(k) { return hasMapTip(k) && (k >= mapTipOn.length || mapTipOn[k]); }
+function layerTitle(k) {
+  const lc = cfg.layers[k];
+  return `${lc.name} (${lc.shapePath.split(/[\\/]/).pop().replace(/\.shp$/i, '')})`;
+}
+
+function readMapTipSettings() {
+  try {
+    const s = JSON.parse(localStorage.getItem(mapTipsKey) || '{}');
+    return s && typeof s === 'object' && !Array.isArray(s) ? s : {};
+  } catch {
+    return {};                          // All on rather than none.
+  }
+}
+
+function saveMapTipSwitches() {
+  const saved = readMapTipSettings();
+  cfg.layers.forEach((lc, k) => { if (hasMapTip(k)) saved[layerKey(lc)] = mapTipOn[k]; });
+  try {
+    localStorage.setItem(mapTipsKey, JSON.stringify(saved));
+  } catch (err) {
+    showMessage('MapTips', 'The MapTip settings could not be saved in this browser: ' + err.message);
+  }
+}
+
+/** After loading: the switches, and Tools > MapTips (left out when no layer has MAPTIP). */
+function setupMapTips() {
+  hideMapTip();
+  mapTipError = false;
+  const saved = readMapTipSettings();
+  mapTipOn = cfg.layers.map((lc) => saved[layerKey(lc)] !== false);
+  const items = $('mapTipItems');
+  items.replaceChildren();
+  const tipLayers = cfg.layers.map((_, k) => k).filter(hasMapTip);
+  $('mapTipWrap').hidden = tipLayers.length === 0;
+  const item = (text, title, onclick) => {
+    const b = Object.assign(document.createElement('button'), { className: 'menuItem', type: 'button', textContent: text, title });
+    b.onclick = () => { closeToolsMenu(); onclick(); };
+    items.append(b);
+    return b;
+  };
+  for (const k of tipLayers) {
+    const b = item(layerTitle(k), `MapTips of ${layerTitle(k)} on or off`, () => setMapTip(k, !isMapTipOn(k)));
+    b.classList.add('toggle');
+    b.setAttribute('role', 'menuitemcheckbox');
+    b.dataset.layer = String(k);
+  }
+  items.append(Object.assign(document.createElement('hr'), { className: 'menuSep' }));
+  item('All On', 'MapTips on for every layer that has them', () => setAllMapTips(true));
+  item('All Off', 'MapTips off for every layer that has them', () => setAllMapTips(false));
+  updateMapTipItems();
+}
+
+function updateMapTipItems() {
+  for (const b of $('mapTipItems').querySelectorAll('button[data-layer]')) b.setAttribute('aria-pressed', String(isMapTipOn(+b.dataset.layer)));
+}
+
+/** Switch the MapTips of layer k (a MAPTIP layer) on or off, save it, and redraw the legend. */
+function setMapTip(k, on) {
+  if (!hasMapTip(k)) return;
+  mapTipOn[k] = on;
+  saveMapTipSwitches();
+  hideMapTip();
+  updateMapTipItems();
+  setStatus(`MapTips ${on ? 'on' : 'off'} for ${layerTitle(k)}.`);
+  invalidate();
+}
+
+function setAllMapTips(on) {
+  if (!data) return;
+  cfg.layers.forEach((_, k) => { if (hasMapTip(k)) mapTipOn[k] = on; });
+  saveMapTipSwitches();
+  hideMapTip();
+  updateMapTipItems();
+  setStatus(`MapTips ${on ? 'on' : 'off'} for every layer that has them.`);
+  invalidate();
+}
+
+function hideMapTip() {
+  mapTipGen++;
+  mapTipNext = null;
+  if (mapTip) { mapTip = null; invalidate(); }
+}
+
+/** The view a MapTip box belongs to: it goes when the map moves, zooms, turns or is resized. */
+function mapTipViewKey() { return `${offsetX},${offsetY},${mapScale},${rotation},${W},${H}`; }
+
+/** The mouse is at map-frame position p: ask the worker for the MapTip there (one request at a time). */
+function updateMapTip(p) {
+  if (!data || !cfg || mapScale <= 0) return;
+  const tips = cfg.layers.map((lc, k) => isMapTipOn(k) && isLayerVisible(k)
+    ? { fields: lc.mapTipFields, fieldNames: lc.mapTipFieldNames, comma: lc.mapTipComma } : null);
+  if (!tips.some((t) => t)) { hideMapTip(); return; }
+  if (mapTipBusy) { mapTipNext = p; return; }
+  mapTipBusy = true;
+  computeTransform(W, H);
+  const v = currentView(0, { x: 0, y: 0 });
+  const key = mapTipViewKey(), gen = mapTipGen, loaded = data;
+  const mpp = metersPerPixel();
+  const tolPx = mpp > 0 ? MAPTIP_FEET * 0.3048 / mpp : 0;
+  const halves = cfg.layers.map((_, k) => dotPixels(k) / 2);
+  request('mapTip', { view: v, x: p.x, y: p.y, halves, tolPx, tips }).then((m) => {
+    if (data !== loaded || gen !== mapTipGen) return;
+    const r = m.result;
+    if (!r || key !== mapTipViewKey() || dragging || rotating) {
+      if (mapTip) { mapTip = null; invalidate(); }
+      return;
+    }
+    const lc = cfg.layers[r.layerIndex];
+    const s = fromFrame({ x: r.x, y: r.y });
+    if (mapTip && mapTip.text === r.text && mapTip.x === s.x && mapTip.y === s.y) return;
+    mapTip = { text: r.text, x: s.x, y: s.y, key, lift: dotPixels(r.layerIndex) / 2,
+      back: `rgba(${lc.mapTipColor[0]},${lc.mapTipColor[1]},${lc.mapTipColor[2]},${(lc.mapTipAlpha / 255).toFixed(3)})` };
+    invalidate();
+  }).catch((err) => {
+    if (!mapTipError && data === loaded) { mapTipError = true; showMessage('MapTips', err.message); }
+  }).finally(() => {
+    mapTipBusy = false;
+    if (mapTipNext) { const q = mapTipNext; mapTipNext = null; updateMapTip(q); }
+  });
+}
+
+/** The screen position (upright) of a map-frame position: the inverse of toFrame. */
+function fromFrame(p) {
+  if (!rotation) return { x: p.x, y: p.y };
+  const a = rotation * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  const x = p.x - W / 2, y = p.y - H / 2;
+  return { x: W / 2 + x * c - y * s, y: H / 2 + x * s + y * c };
+}
+
+/** The MapTip box: centered above the feature, below it if there is no room, kept inside the map. */
+function drawMapTip() {
+  if (!mapTip) return;
+  if (mapTip.key !== mapTipViewKey() || dragging || rotating) { mapTip = null; return; }
+  ctx.font = uiFont();
+  ctx.textBaseline = 'middle';
+  const pad = 4 * dpr, textH = 15 * dpr;
+  const w = Math.ceil(ctx.measureText(mapTip.text).width + 2 * pad), h = Math.ceil(textH + 2 * pad);
+  const lift = mapTip.lift + 4 * dpr;
+  let x = Math.round(mapTip.x - w / 2), y = Math.round(mapTip.y - lift - h);
+  if (y < 0) y = Math.round(mapTip.y + lift);
+  x = Math.max(0, Math.min(W - w, x));
+  y = Math.max(0, Math.min(H - h, y));
+  ctx.fillStyle = mapTip.back;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  ctx.fillStyle = '#000';
+  ctx.fillText(mapTip.text, x + pad, y + h / 2);
+}
+
+/** The layer whose legend MapTip bubble is at canvas position p, or -1. */
+function legendTipAt(p) {
+  const m = 3 * dpr;              // Half the gap to the check box: a finger is wide.
+  return legendTipRects.findIndex((r) => r && p.x >= r.x - m && p.x < r.x + r.w + m && p.y >= r.y - m && p.y < r.y + r.h + m);
+}
+
+/** The legend bubble: yellow with three dots when on, white with a red slash when off; faded while the layer is hidden. */
+function drawMapTipToggle(x, y, size, on, shown) {
+  const h = size * 0.72, tail = size * 0.28, rad = size * 0.18;
+  ctx.save();
+  ctx.globalAlpha = shown ? 1 : 110 / 255;
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + size, y, x + size, y + h, rad);
+  ctx.arcTo(x + size, y + h, x, y + h, rad);
+  ctx.lineTo(x + size * 0.45, y + h);
+  ctx.lineTo(x + size * 0.22, y + h + tail);            // The tail, lower left.
+  ctx.lineTo(x + size * 0.25, y + h);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + size, y, rad);
+  ctx.closePath();
+  ctx.fillStyle = on ? 'gold' : '#fff';
+  ctx.fill();
+  ctx.strokeStyle = on ? 'rgb(60,60,60)' : 'gray';
+  ctx.lineWidth = Math.max(1, dpr);
+  ctx.stroke();
+  if (on) {
+    ctx.fillStyle = 'rgb(60,60,60)';
+    const d = Math.max(1.5 * dpr, size * 0.12);
+    for (let i = 1; i <= 3; i++) {
+      ctx.beginPath();
+      ctx.arc(x + size * i / 4, y + h / 2, d / 2, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  } else {
+    ctx.strokeStyle = 'firebrick';
+    ctx.lineWidth = Math.max(1.5 * dpr, size / 8);
+    ctx.beginPath();
+    ctx.moveTo(x + size * 0.1, y + h + tail * 0.5);
+    ctx.lineTo(x + size * 0.9, y);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 // ---- Bookmarks ----
@@ -3578,7 +3823,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=42');
+    const m = await import('./testhooks.js?v=43');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

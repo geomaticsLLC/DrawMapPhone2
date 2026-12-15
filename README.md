@@ -86,6 +86,10 @@ settings are in the [DrawMap README](https://github.com/geomaticsLLC/DrawMapWeb2
 Find Route uses the road network file (`ME_E911ROADS.rgraph`, about 31 MB) built by the Windows DrawMap.
 It is downloaded the first time Find Route is chosen, not when the map opens.
 
+The phone has no keyboard, so it has no keyboard shortcuts and no **Shortcuts…** entry in its Tools list.
+The computer versions (DrawMapPC2 and DrawMap Web) have both: see
+[Keyboard shortcuts](https://github.com/geomaticsLLC/DrawMapWeb2#keyboard-shortcuts) in the DrawMap README.
+
 Bookmarks, markups, the layers turned off in the legend and the last map view are kept in the phone's
 browser, one set per data set. The map opens where you left it. They are not shared with the
 computer version or with other phones.

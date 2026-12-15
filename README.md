@@ -38,7 +38,8 @@ All the rules are in the [DrawMap README](https://github.com/geomaticsLLC/DrawMa
 | Measure an area | **Tools ▾** → **Measure Area**, then tap the corners. The area is shaded, and its perimeter and area are shown in feet, square feet, acres and square miles; the pale green box shows them with the crosshair as the next corner. **Done** finishes the area; **End** turns Measure off. |
 | Open Google Maps here | **Tools ▾** → **Launch Google Map**: Google Maps opens at the center of the map, at about the same scale. |
 | Turn a layer off or on | Tap its row in the legend (the check box shows whether it is drawn). ID ignores layers that are off. |
-| Help | **Tools ▾** → **How to use DrawMap Phone** |
+| See which version you have | The small gray number at the upper right of the legend, for example `v45`. If it is lower than the latest release, reload the page. |
+| Help | **Tools ▾** → **How to use DrawMap Phone** (the last entry in the list). Its last line gives the version number. |
 
 - Find Street (on the **Tools** menu): type a street name, or part of one, and tap **Find**. One match zooms straight to it; several are listed, and a tap on a row zooms there. The
   street is highlighted in yellow until the next Find.
@@ -112,4 +113,4 @@ Then open http://localhost:8768/?data=maine. The test server serves the sample d
 on the device toolbar (Ctrl+Shift+M) to see a phone-sized screen.
 
 After changing a .js or .css file, run `tools\set-version.ps1 <n>` with a new number so phones load the
-new files instead of the old ones.
+new files instead of the old ones. The page shows that number at the upper right of the legend and at the end of the help.

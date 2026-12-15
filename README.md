@@ -64,7 +64,7 @@ All the rules are in the [DrawMap README](https://github.com/geomaticsLLC/DrawMa
 
 The toolbar is one row: Full, +, −, a dividing line, ◀ Prev, Next ▶, Window, Drag and **Tools ▾** (on narrow
 phones Prev and Next show only their arrows). Tools lists, in groups separated by lines: ID, MapTips ▸ (only when a layer has MapTips); Find ▸, Show ▸,
-Route ▸; Bookmarks, Markups; Google Map; Show my location, Follow my location; and the help. Choosing a tool turns the other tools off; zooming, moving the map, Prev, Next, Show my location, Follow my location, Launch Google Map and Manage Bookmarks do not. A tool that is on (Find Route, Follow my location, Copy Lat Lon, Measure Distance, Measure Area,
+Route ▸; Bookmarks, Markups; Google Map; Show my location, Follow my location; and the help. Show ▸ holds Lat-Lon, Distance, Area by polygon, Area within time limit and Area by time rings (the phone has no Counts within a box). Choosing a tool turns the other tools off; zooming, moving the map, Prev, Next, Show my location, Follow my location, Launch Google Map and Manage Bookmarks do not. A tool that is on (Find Route, Follow my location, Copy Lat Lon, Measure Distance, Measure Area,
 ID) has a check mark in the list.
 
 Street names are shown along the roads, in black, when you zoom in to 500 feet to the inch on

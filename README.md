@@ -38,6 +38,9 @@ All the rules are in the [DrawMap README](https://github.com/geomaticsLLC/DrawMa
 | Measure an area | **Tools ▾** → **Measure Area**, then tap the corners. The area is shaded, and its perimeter and area are shown in feet, square feet, acres and square miles; the pale green box shows them with the crosshair as the next corner. **Done** finishes the area; **End** turns Measure off. |
 | Open Google Maps here | **Tools ▾** → **Launch Google Map**: Google Maps opens at the center of the map, at about the same scale. |
 | Turn a layer off or on | Tap its row in the legend (the check box shows whether it is drawn). ID ignores layers that are off. |
+| Hide the legend | Tap **LEGEND** (the title row, with its small arrow): the legend folds away to that row. Tap it again to open it. The phone remembers it. |
+| Layers shown only when zoomed in | A layer with `LAYERn_MAX_SCALE` (or `_MIN_SCALE`) in the CFG is drawn only at those scales; outside them its name in the legend is gray, and ID and MapTips skip it. See the DrawMapWeb2 README. |
+| Get a new version | When a new version is published, a yellow bar at the top says **A new version of DrawMap (vN) is ready**: tap **Reload** to load it, or **Later**. |
 | See which version you have | The small gray number at the upper right of the legend, for example `v45`. If it is lower than the latest release, reload the page. (The Windows DrawMap shows its build date there instead, for example `2026-12-15`.) |
 | Help | **Tools ▾** → **How to use DrawMap Phone** (the last entry in the list). Its last line gives the version number. |
 

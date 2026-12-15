@@ -337,3 +337,12 @@ dialog .buttons button.left { margin-right: auto; }
 #btnRotate[aria-pressed="true"] { background: #cce4f7; border-color: #3b84d6; }
 #rotateDeg { font: inherit; font-size: 16px; width: 64px; text-align: center; padding: 4px 2px; box-sizing: border-box; }
 #rotateDeg[hidden] { display: none; }
+
+/* New version notice: a bar at the top of the page with Reload and Later. */
+#versionNotice {
+  position: fixed; top: 6px; left: 50%; transform: translateX(-50%); z-index: 1000;
+  display: flex; align-items: center; gap: 10px; padding: 6px 10px;
+  background: #fff8c4; border: 1px solid #b59a00; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+  font: inherit; max-width: calc(100vw - 20px);
+}
+#versionNotice button { flex: none; }

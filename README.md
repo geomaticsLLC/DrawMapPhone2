@@ -72,7 +72,8 @@ labels are left out, and a name is not repeated within about 3 inches. The layer
 
 MapTips (`LAYERn_MAPTIP`): on a computer the box with a feature's fields shows when the mouse rests
 on it; the phone has no mouse, so a tap shows it. With no tool on (Drag is a tool here), tap a road or a
-point of a layer with MapTips: a small box above it shows the fields, for example `MAIN ST`. It goes at
+point of a layer with MapTips: a small box above it shows the fields, for example `MAIN ST`. A finger is not as
+exact as a mouse, so a tap reaches at least 4 mm on the screen (or 10 feet on the ground, if that is farther). It goes at
 the next touch or when the map moves; a double-tap still zooms in. **Tools ▾ → MapTips** (there only
 when a layer has `LAYERn_MAPTIP`) lists those layers with a check mark for each one that is on, and
 **All On** and **All Off**; the speech bubble after the check box in the legend does the same (gold: on,

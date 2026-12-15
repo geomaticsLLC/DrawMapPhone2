@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix } from './config.js?v=41';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=41';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=41';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=41';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix } from './config.js?v=42';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=42';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=42';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=42';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -46,6 +46,7 @@ const HELP_TEXT =
   'The screen stays on if the phone allows it; following stops while the phone is locked or another app is in front.\n' +
   'Tools ▾ opens a list (Find, Show and Route open their own entries below them):\n' +
   '  ID: then tap near a road or a point to see its record.  Close keeps ID on for the next tap; Cancel (or choosing ID again) stops it.\n' +
+  '  (MapTips, the box with a feature\'s fields when a mouse rests on it in the computer version, need a mouse, so the phone has none: use ID instead.)\n' +
   '  Find > Address…: type a house number and street (for example 25 Main St), and a comma and the town if needed; a red dot marks the number on the street.\n' +
   '  Find > Street…, Intersection…: type a name (or two names separated by & for where they meet), then pick one of the matches.\n' +
   '  Find > Lat-Lon…: type a latitude and longitude (or paste ones copied in Google Maps); Go to centers the map there with a yellow dot.\n' +
@@ -94,7 +95,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=41', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=42', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1670,7 +1671,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=41', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=42', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -3577,7 +3578,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=41');
+    const m = await import('./testhooks.js?v=42');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

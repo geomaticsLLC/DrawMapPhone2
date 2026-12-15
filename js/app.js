@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix } from './config.js?v=43';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=43';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=43';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=43';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix } from './config.js?v=44';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=44';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=44';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=44';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -97,7 +97,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=43', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=44', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1348,7 +1348,8 @@ function drawLegend(R) {
       legendRows.push({ x: x0, y, w: boxW, h: r.h });
       drawCheckBox(Math.round(x0 + pad), Math.round(cy - checkW / 2), checkW, visible);
       if (hasMapTip(r.k)) {                                  // The MapTip bubble (on or off).
-        const t = { x: Math.round(x0 + pad + checkW + gap), y: Math.round(cy - checkW / 2), w: checkW, h: checkW };
+        const t = { x: Math.round(x0 + pad + checkW + gap), y: Math.round(cy - checkW / 2), w: checkW, h: checkW,
+          hit: { x: x0 + pad + checkW + gap * 0.2, y, w: checkW + gap * 1.6, h: r.h } };   // Taps: the gaps beside it and the row's height.
         legendTipRects[r.k] = t;
         drawMapTipToggle(t.x, t.y, t.w, isMapTipOn(r.k), visible);
       }
@@ -1684,7 +1685,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=43', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=44', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2849,6 +2850,7 @@ function drawCheckBox(x, y, size, checked) {
 // with Tools > MapTips (one entry per layer, All On, All Off); the switches are kept in this
 // browser for each data folder, like the layers' own on/off.  Every MAPTIP layer starts on.
 const MAPTIP_FEET = 10;
+const MAPTIP_FINGER_MM = 4;     // A finger is not as exact as a mouse: a tap reaches at least 4 mm on the screen.
 let mapTip = null;              // {text, x, y (screen, upright), back, lift, key}
 let mapTipBusy = false;         // A request is out ...
 let mapTipNext = null;          // ... and the latest mouse position waits for it.
@@ -2959,7 +2961,7 @@ function updateMapTip(p) {
   const v = currentView(0, { x: 0, y: 0 });
   const key = mapTipViewKey(), gen = mapTipGen, loaded = data;
   const mpp = metersPerPixel();
-  const tolPx = mpp > 0 ? MAPTIP_FEET * 0.3048 / mpp : 0;
+  const tolPx = Math.max(mpp > 0 ? MAPTIP_FEET * 0.3048 / mpp : 0, mmPx(MAPTIP_FINGER_MM));
   const halves = cfg.layers.map((_, k) => dotPixels(k) / 2);
   request('mapTip', { view: v, x: p.x, y: p.y, halves, tolPx, tips }).then((m) => {
     if (data !== loaded || gen !== mapTipGen) return;
@@ -3014,8 +3016,7 @@ function drawMapTip() {
 
 /** The layer whose legend MapTip bubble is at canvas position p, or -1. */
 function legendTipAt(p) {
-  const m = 3 * dpr;              // Half the gap to the check box: a finger is wide.
-  return legendTipRects.findIndex((r) => r && p.x >= r.x - m && p.x < r.x + r.w + m && p.y >= r.y - m && p.y < r.y + r.h + m);
+  return legendTipRects.findIndex((r) => r && p.x >= r.hit.x && p.x < r.hit.x + r.hit.w && p.y >= r.hit.y && p.y < r.hit.y + r.hit.h);
 }
 
 /** The legend bubble: yellow with three dots when on, white with a red slash when off; faded while the layer is hidden. */
@@ -3823,7 +3824,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=43');
+    const m = await import('./testhooks.js?v=44');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

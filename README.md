@@ -41,7 +41,7 @@ All the rules are in the [DrawMap README](https://github.com/geomaticsLLC/DrawMa
 | Hide the legend | Tap **LEGEND** (the title row, with its small arrow): the legend folds away to that row. Tap it again to open it. The phone remembers it. |
 | Layers shown only when zoomed in | A layer with `LAYERn_MAX_SCALE` (or `_MIN_SCALE`) in the CFG is drawn only at those scales; outside them its name in the legend is gray, and ID and MapTips skip it. See the DrawMapWeb2 README. |
 | Get a new version | When a new version is published, a yellow bar at the top says **A new version of DrawMap (vN) is ready**: tap **Reload** to load it, or **Later**. |
-| See which version you have | The small gray number at the upper right of the legend, for example `v45`. If it is lower than the latest release, reload the page. (The Windows DrawMap shows its build date there instead, for example `2026-12-15`.) |
+| See which version you have | **Tools ▾** → **How to use DrawMap Phone**: the last line gives the number, for example `45`. If it is lower than the latest release, reload the page. (The computer versions show theirs with the `V` key.) |
 | Help | **Tools ▾** → **How to use DrawMap Phone** (the last entry in the list). Its last line gives the version number. |
 
 - Find Street (on the **Tools** menu): type a street name, or part of one, and tap **Find**. One match zooms straight to it; several are listed, and a tap on a row zooms there. The
@@ -129,4 +129,4 @@ Then open http://localhost:8768/?data=maine. The test server serves the sample d
 on the device toolbar (Ctrl+Shift+M) to see a phone-sized screen.
 
 After changing a .js or .css file, run `tools\set-version.ps1 <n>` with a new number so phones load the
-new files instead of the old ones. The page shows that number at the upper right of the legend and at the end of the help.
+new files instead of the old ones. The page shows that number at the end of the help.

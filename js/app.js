@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=48';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=48';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=48';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=48';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=49';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=49';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=49';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=49';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -45,7 +45,7 @@ const HELP_TEXT =
   'tap the round button to follow again.  Zooming does not pause it.  Choose it again to stop.  ' +
   'The screen stays on if the phone allows it; following stops while the phone is locked or another app is in front.\n' +
   'Tools ▾ opens a list (Find, Show and Route open their own entries below them):\n' +
-  '  ID: then tap near a road or a point to see its record.  Close keeps ID on for the next tap; Cancel (or choosing ID again) stops it.\n' +
+  '  ID: then tap near a road or a point, or inside a polygon, to see its record.  Close keeps ID on for the next tap; Cancel (or choosing ID again) stops it.\n' +
   '  MapTips (only when a layer has them): with no tool on, tap a road or a point and a small box shows a few of its fields, for example the street name.  ' +
   'It goes at the next touch.  MapTips lists those layers: tap one to turn its MapTips off or on, or All On, All Off.  ' +
   'The speech bubble after the layer\'s check box in the legend does the same (gold: on; white with a red slash: off).\n' +
@@ -102,7 +102,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=48', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=49', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1726,7 +1726,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=48', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=49', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2275,6 +2275,9 @@ function drawDriveArea() {
 // ---- ID ----
 const ID_PREFER_POINT_FEET = 25;   // A point (intersection) this close to the street found is shown instead.
 
+// ID: a click inside a polygon counts as this many CSS pixels from it, so a point or line closer still wins.
+const ID_INSIDE_PX = 5;
+
 async function identify(p) {
   // ID mode stays on, so the user can identify one feature after another: the record window does
   // not block the map, and each new click closes it and opens it again with the new record.
@@ -2284,7 +2287,7 @@ async function identify(p) {
   const halves = cfg.layers.map((_, k) => dotPixels(k) / 2);
   const mpp = metersPerPixel();
   const preferPx = mpp > 0 ? ID_PREFER_POINT_FEET * 0.3048 / mpp : 0;
-  const sel = (await request('nearest', { view: v, x: p.x, y: p.y, halves, preferPx, hidden: cfg.layers.map((_, k) => !isLayerDrawn(k)) })).result;
+  const sel = (await request('nearest', { view: v, x: p.x, y: p.y, halves, preferPx, insidePx: ID_INSIDE_PX * dpr, hidden: cfg.layers.map((_, k) => !isLayerDrawn(k)) })).result;
   if (!sel) {
     showMessage('ID', 'There is no map feature in the map area.');
     return;
@@ -3886,7 +3889,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=48');
+    const m = await import('./testhooks.js?v=49');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

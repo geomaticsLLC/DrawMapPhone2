@@ -2,7 +2,31 @@
     {
         "name":  "DrawMap_LinesAndPoints.txt",
         "kind":  "file",
-        "size":  4149
+        "size":  4196
+    },
+    {
+        "name":  "Biddeford_2ft_Contours_Simplified_3ft.dbf",
+        "kind":  "file",
+        "size":  5837426,
+        "url":  "/DrawMapWeb2/data/maine/Biddeford_2ft_Contours_Simplified_3ft.dbf"
+    },
+    {
+        "name":  "Biddeford_2ft_Contours_Simplified_3ft.prj",
+        "kind":  "file",
+        "size":  505,
+        "url":  "/DrawMapWeb2/data/maine/Biddeford_2ft_Contours_Simplified_3ft.prj"
+    },
+    {
+        "name":  "Biddeford_2ft_Contours_Simplified_3ft.shp",
+        "kind":  "file",
+        "size":  67920172,
+        "url":  "/DrawMapWeb2/data/maine/Biddeford_2ft_Contours_Simplified_3ft.shp"
+    },
+    {
+        "name":  "Biddeford_2ft_Contours_Simplified_3ft.shx",
+        "kind":  "file",
+        "size":  2335044,
+        "url":  "/DrawMapWeb2/data/maine/Biddeford_2ft_Contours_Simplified_3ft.shx"
     },
     {
         "name":  "Building_Footprints.dbf",

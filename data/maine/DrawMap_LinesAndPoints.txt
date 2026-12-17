@@ -9,6 +9,7 @@ LAYER7=C:\GIS_Data\BiddefordGISdept\General_Zones.SHP
 LAYER8=C:\GIS_Data\BiddefordGISdept\Clifford_Park_Trails.SHP
 LAYER9=C:\GIS_Data\SampleShapeFiles\Maine_geodeticControlPts.SHP
 
+LAYER_ORDER_BOTTOM_TO_TOP=8,3,7,4,5,2,1,6,9
 MAP_BACKGROUND_COLOR=PALE YELLOW
 STREET_SUFFIX_FILE=C:\Working\ME_E911ROADS Suffix Values.csv
 WORKING_FOLDER=C:\GIS_Data\Testing
@@ -131,6 +132,7 @@ LAYER9_SYMBOL_COLOR=GOLD
 'LAYER9_MAX_SCALE=
 'LAYER9_COUNT_GROUP=
 'LAYER9_COUNT_SUM=
+
 
 
 '---------------- Route tool (see RoutingOnRoads\RoutingCore\RoutingConfig.vb) ----------------

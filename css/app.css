@@ -236,6 +236,13 @@ body {
   background: #fff; color: #222; border: 1px solid #767676; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.3);
 }
 #measureProfile[hidden] { display: none; }
+/* Street View: when the browser held the new tab back, this button's own tap opens it (under the prompt; app.js sets top). */
+#streetViewOpen {
+  position: absolute; top: 60px; left: 8px; z-index: 5;
+  font: inherit; font-size: 16px; font-weight: 600; min-height: 44px; padding: 8px 14px;
+  background: #3b84d6; color: #fff; border: 0; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+}
+#streetViewOpen[hidden] { display: none; }
 /* The elevation profile: a panel along the bottom of the map; a finger on the chart shows the height there. */
 #profilePanel {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; max-height: 70%;

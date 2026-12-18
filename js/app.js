@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=57';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=57';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=57';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=57';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=58';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=58';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=58';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=58';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -61,6 +61,7 @@ const HELP_TEXT =
   '  Show > Lat-Lon: then tap a spot on the map; its latitude and longitude are copied (to paste into Find > Lat-Lon or Google Maps).  ' +
   'It stays on for the next tap; choose it again to stop.\n' +
   '  Show > Google Map: opens Google Maps at the center of the map, at about the same scale.\n' +
+  '  Show > Street View: tap a street, and Google Street View opens at that spot (the nearest street photo).  It stays on for the next tap; choose it again to stop.\n' +
   '  Show > Area by polygon: tap the corners of an area; it is shaded and its perimeter and area are shown in feet, square feet, acres and square miles.  ' +
   'The green box shows them with the crosshair as the next corner.  Done finishes the area; finished areas stay, listed as Area 1, Area 2 ...  End stops it and removes them.\n' +
   '  Show > Area within time limit: tap a starting point, then type minutes of driving (for example 5, 10, 15): the roads you can reach in each time are shaded.\n' +
@@ -97,7 +98,7 @@ const ui = {
   measureLive: $('measureLive'),
   route: $('btnRoute'), multiStop: $('btnMultiStop'), routeBox: $('routeBox'), routeText: $('routeText'), routeClear: $('routeClear'),
   routeExport: $('routeExport'), driveTime: $('btnDriveTime'), rings: $('btnRings'),
-  area: $('btnArea'), latLon: $('btnLatLon'), copyLatLon: $('btnCopyLatLon'), google: $('btnGoogle'),
+  area: $('btnArea'), latLon: $('btnLatLon'), copyLatLon: $('btnCopyLatLon'), google: $('btnGoogle'), streetView: $('btnStreetView'),
   pans: [...document.querySelectorAll('[data-pan]')],
   prompt: $('prompt'), measureBox: $('measureBox'), start: $('startPanel'),
   status: $('statusText'), progress: $('progress'), coords: $('coordText'),
@@ -105,7 +106,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=57', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=58', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -173,6 +174,8 @@ let myLocation = null;                // Show my location: {lat, lon, accuracy (
 let goTo = null;                      // Lat, Lon: {lat, lon} of the pale yellow dot, or null.
 let lastLatText = '', lastLonText = '';
 let copyMode = false;                 // Copy Lat Lon: the next tap on the map copies its latitude and longitude.
+let streetViewMode = false;           // Show > Street View: a tap on a street opens Google Street View there.
+let streetViewBusy = false;
 const COPY_PROMPT = 'Lat-Lon: tap a spot on the map to copy its latitude and longitude.  Choose Show > Lat-Lon again to stop.';
 let dragMode = false;
 let lookups = [];                                         // Find items: [{layerIndex, label, fields, search, built, lastText}].
@@ -459,7 +462,7 @@ function setZoom(z) {
   const loaded = !!data;
   ui.zoomIn.disabled = !(loaded && zoomFactor < MAX_ZOOM);
   ui.zoomOut.disabled = !(loaded && zoomFactor > MIN_ZOOM);
-  for (const b of [ui.full, ui.zoomWindow, ui.drag, ui.id, ui.measure, ui.area, ui.latLon, ui.copyLatLon, ui.bookmarks, ui.markups, ui.google, ...ui.pans]) b.disabled = !loaded;
+  for (const b of [ui.full, ui.zoomWindow, ui.drag, ui.id, ui.measure, ui.area, ui.latLon, ui.copyLatLon, ui.bookmarks, ui.markups, ui.google, ui.streetView, ...ui.pans]) b.disabled = !loaded;
   for (const b of [ui.route, ui.multiStop, ui.driveTime, ui.rings]) b.disabled = !(loaded && cfg && cfg.routing);
   $('btnLocate').hidden = !loaded;
   $('btnLocateMenu').disabled = !loaded;
@@ -1490,7 +1493,7 @@ function drawLegend(R) {
 // ======================================================================================
 // Modes: ID, Measure Dist, Window and Drag exclude each other.
 function setCursor() {
-  canvas.classList.toggle('cross', idMode || measureMode || zoomWindowMode || routeMode || copyMode || markupMode || driveMode);
+  canvas.classList.toggle('cross', idMode || measureMode || zoomWindowMode || routeMode || copyMode || markupMode || driveMode || streetViewMode);
   canvas.classList.toggle('grab', dragMode || rotateMode);
 }
 
@@ -1789,7 +1792,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=57', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=58', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2698,6 +2701,7 @@ canvas.addEventListener('pointerup', (e) => {
     else if (routeMode) routeClick(p);
     else if (driveMode) driveClick(p);
     else if (copyMode) copyLatLonAt(p);
+    else if (streetViewMode) streetViewTap(p);
     else if (markupMode) markupClick(p);
     else if (idMode) { if (!idBusy) identify(p); }
     else if (lastTap && e.timeStamp - lastTap.t < DOUBLE_TAP_MS && dist(lastTap, p) < mmPx(DOUBLE_TAP_MM)) {
@@ -2764,6 +2768,7 @@ document.addEventListener('keydown', (e) => {
   else if (rotateMode) setRotateMode(false);
   else if (idMode) setIdMode(false);
   else if (copyMode) setCopyMode(false);
+  else if (streetViewMode) setStreetViewMode(false);
   else if (markupMode) setMarkupMode(false);
   else if (measureMode) setMeasureMode(false);
   else if (zoomWindowMode) setZoomWindowMode(false);
@@ -2826,6 +2831,7 @@ function endOtherTools(keep) {
   if (routeMode && keep !== (routeMulti ? ui.multiStop : ui.route)) setRouteMode(false);
   if (driveMode && keep !== (driveBeyond ? ui.rings : ui.driveTime)) setDriveMode(false);
   if (copyMode && keep !== ui.copyLatLon) setCopyMode(false);
+  if (streetViewMode && keep !== ui.streetView) setStreetViewMode(false);
   if (markupMode && keep !== ui.markups) setMarkupMode(false);
   if (rotateMode && keep !== ui.rotate) setRotateMode(false);
 }
@@ -4018,7 +4024,57 @@ ui.google.onclick = () => {
   closeToolsMenu();
   window.open(googleMapUrl(), '_blank', 'noopener');
 };
-document.addEventListener('pointerdown', (e) => {
+
+/**
+ * Show > Street View (as DrawMap Web): a tap tool.  Tap a street: Google Street View opens (in a
+ * new tab, or the Google Maps app) at the point on the street nearest the tap.  A "street" is a line
+ * of a street layer (a line layer that Find Street or Find Address searches; if there is none, any
+ * line layer) drawn within STREET_VIEW_MM of the tap, a finger being less exact than a mouse.  The
+ * tool stays on for the next tap; choosing it again, another tool, or Esc ends it.
+ */
+const STREET_VIEW_MM = 4;
+const STREET_VIEW_PROMPT = 'Street View: tap a street on the map to open Google Street View there.  Choose Show > Street View again to stop.';
+function streetViewUrl(lat, lon) {
+  return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat.toFixed(6)},${lon.toFixed(6)}`;
+}
+function setStreetViewMode(on) {
+  streetViewMode = on;
+  ui.streetView.setAttribute('aria-pressed', String(on));
+  showPrompt(on ? STREET_VIEW_PROMPT : '');
+  setCursor();
+}
+/** The layers searched for a street: line layers with Find Street or Find Address, else every line layer. */
+function streetLayers() {
+  const lines = cfg.layers.map((lc, k) => k).filter((k) => data.layers[k] && data.layers[k].isLine);
+  const withFind = lines.filter((k) => cfg.layers[k].lookupSuffix || cfg.layers[k].address);
+  return withFind.length ? withFind : lines;
+}
+async function streetViewTap(p) {
+  if (streetViewBusy || mapScale <= 0) return;
+  computeTransform(W, H);
+  const v = currentView(0, { x: 0, y: 0 });
+  const streets = new Set(streetLayers());
+  const halves = cfg.layers.map((_, k) => dotPixels(k) / 2);
+  const hidden = cfg.layers.map((_, k) => !streets.has(k) || !isLayerDrawn(k));
+  streetViewBusy = true;
+  let sel;
+  try {
+    sel = (await request('nearest', { view: v, x: p.x, y: p.y, halves, preferPx: 0, hidden })).result;
+  } catch (err) {
+    showMessage('Street View', err.message);
+    return;
+  } finally {
+    streetViewBusy = false;
+  }
+  if (!sel || sel.featureIndex === undefined || sel.distance > mmPx(STREET_VIEW_MM)) {
+    setStatus('There is no street there.  Tap on a street to open Street View.');
+    return;
+  }
+  const ll = screenToLatLon({ x: sel.spotX, y: sel.spotY });
+  window.open(streetViewUrl(ll.lat, ll.lon), '_blank', 'noopener');
+  setStatus(`Street View opened at  ${latLonText(ll.lat, ll.lon)}`);
+}
+ui.streetView.onclick = () => { closeToolsMenu(); if (data) setStreetViewMode(!streetViewMode); };document.addEventListener('pointerdown', (e) => {
   if (e.target.closest('#toolsWrap')) return;
   if (!ui.toolsMenu.hidden) closeToolsMenu();
   if (!ui.bmMenu.hidden) closeBookmarkMenu();
@@ -4351,7 +4407,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=57');
+    const m = await import('./testhooks.js?v=58');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

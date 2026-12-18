@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=53';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=53';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=53';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=53';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=54';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=54';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=54';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=54';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -102,7 +102,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=53', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=54', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -322,7 +322,7 @@ async function loadLayers(c) {
       layers: c.layers.map((lc) => ({
         name: lc.name, displayName: lc.displayName, files: lc.files,
         symbolType: lc.symbolType, symbolTypeGiven: lc.symbolTypeGiven, fill: lc.fill,
-        colorField: lc.colorField, colorRanges: lc.colorRanges, colorByValue: lc.colorByValue, indexEvery: lc.indexEvery, colorFieldKey: lc.colorFieldKey,
+        colorField: lc.colorField, colorRanges: lc.colorRanges, colorByValue: lc.colorByValue, indexEvery: lc.indexEvery, colorFieldKey: lc.colorFieldKey, highlight: lc.highlight,
       })),
     }, 'load');
   } catch (err) {
@@ -537,6 +537,11 @@ function dotPixels(k) {
   return Math.max(isLine ? 1 : 2, lc.symbolSizeMm * 96 * dpr / 25.4);
 }
 
+/** Width in pixels of a LAYERn_HIGHLIGHT band (HIGHLIGHT_SIZE_MM; 0 = no highlight). */
+function highlightPixels(lc) {
+  return lc.highlight && lc.highlight.length ? Math.max(2, lc.highlightSizeMm * 96 * dpr / 25.4) : 0;
+}
+
 /** The layers in legend order, top row first: LAYER_ORDER_BOTTOM_TO_TOP the other way round (default LAYER1 first). */
 function legendOrder() {
   return [...currentDrawOrder()].reverse();
@@ -544,7 +549,7 @@ function legendOrder() {
 
 function symbolsForWorker() {
   // rank: the layer's place in LAYER_ORDER_BOTTOM_TO_TOP (0 is drawn first, at the bottom).
-  return cfg.layers.map((lc, k) => ({ rank: currentDrawOrder().indexOf(k), sizePx: dotPixels(k), classPx: lc.colorRanges.map((g) => (g.sizeMm > 0 ? Math.max(1, g.sizeMm * 96 * dpr / 25.4) : 0)), color: lc.color, fill: lc.fill, fillOpacity: lc.fillOpacity, hidden: !isLayerDrawn(k),
+  return cfg.layers.map((lc, k) => ({ rank: currentDrawOrder().indexOf(k), sizePx: dotPixels(k), hlPx: highlightPixels(lc), hlOpacity: lc.highlightOpacity, classPx: lc.colorRanges.map((g) => (g.sizeMm > 0 ? Math.max(1, g.sizeMm * 96 * dpr / 25.4) : 0)), color: lc.color, fill: lc.fill, fillOpacity: lc.fillOpacity, hidden: !isLayerDrawn(k),
     label: lc.labelFields.length ? { scale: lc.labelScale, dpi: 96 * dpr, onLine: !!lc.labelOnLine, indexOnly: !!lc.labelIndexOnly } : null }));
 }
 
@@ -1389,6 +1394,10 @@ function drawLegend(R) {
         ...(g.sizeMm > 0 ? { lineW: Math.max(1, g.sizeMm * 96 * dpr / 25.4) } : {}) });
     }
     if (data.layers[k].classCounts[0] > 0) list.push({ ...row, first: false, label: lc.otherLabel || 'other' });
+    for (const g of lc.highlight || []) {            // LAYERn_HIGHLIGHT: a band under a line.
+      const bandW = highlightPixels(lc);
+      list.push({ ...row, first: false, label: g.label, band: cssColor(g.color, lc.highlightOpacity), bandW, h: Math.max(row.h, bandW + 2 * dpr) });
+    }
     return list;
   });
   const textW = Math.max(...rows.map((r) => ctx.measureText(r.label).width));
@@ -1445,6 +1454,17 @@ function drawLegend(R) {
       ctx.lineWidth = r.size;
       ctx.strokeRect(cx - s / 2, cy - s / 2, s, s);
     } else if (r.isLine) {
+      if (r.band) {                             // LAYERn_HIGHLIGHT: the band, then the line over it.
+        ctx.save();
+        ctx.strokeStyle = r.band;
+        ctx.lineWidth = r.bandW;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x0 + sx + r.bandW / 2, cy);
+        ctx.lineTo(x0 + sx + sampleW - r.bandW / 2, cy);
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.lineWidth = r.lineW || r.size;   // lineW: INDEX_SIZE_MM.
       ctx.lineCap = 'butt';
       ctx.beginPath();
@@ -1762,7 +1782,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=53', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=54', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -4037,7 +4057,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=53');
+    const m = await import('./testhooks.js?v=54');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

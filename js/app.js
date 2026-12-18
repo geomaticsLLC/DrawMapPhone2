@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=54';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=54';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=54';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=54';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=55';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=55';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=55';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=55';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -44,19 +44,20 @@ const HELP_TEXT =
   'Follow my location (in Tools): keeps the map centered on you as you move, at the scale on the screen.  Dragging the map (or going to another place) pauses it; ' +
   'tap the round button to follow again.  Zooming does not pause it.  Choose it again to stop.  ' +
   'The screen stays on if the phone allows it; following stops while the phone is locked or another app is in front.\n' +
-  'Tools ▾ opens a list (Find, Show and Route open their own entries below them):\n' +
+  'Tools ▾ opens a list (Find, Show and Route open their own entries below them, and MapTips inside Show):\n' +
   '  ID: then tap near a road or a point, or inside a polygon, to see its record.  Close keeps ID on for the next tap; Cancel (or choosing ID again) stops it.\n' +
-  '  MapTips (only when a layer has them): with no tool on, tap a road or a point and a small box shows a few of its fields, for example the street name.  ' +
-  'It goes at the next touch.  MapTips lists those layers: tap one to turn its MapTips off or on, or All On, All Off.  ' +
-  'The speech bubble after the layer\'s check box in the legend does the same (gold: on; white with a red slash: off).\n' +
+  '  Distance: tap the points one after another; the distances are listed in feet and miles.  ' +
+  'A + crosshair marks the middle of the map: drag the map to put it on the next spot, and the green box shows the distance and bearing to it.  ' +
+  'Done finishes a line (the next tap starts a new one); finished lines stay on the map and are listed as Line 1, Line 2 ...  End stops Distance and removes them.\n' +
   '  Find > Address…: type a house number and street (for example 25 Main St), and a comma and the town if needed; a red dot marks the number on the street.\n' +
   '  Find > Street…, Intersection…: type a name (or two names separated by & for where they meet), then pick one of the matches.\n' +
   '  Find > Lat-Lon…: type a latitude and longitude (or paste ones copied in Google Maps); Go to centers the map there with a yellow dot.\n' +
+  '  Show > MapTips (only when a layer has them): with no tool on, tap a road or a point and a small box shows a few of its fields, for example the street name.  ' +
+  'It goes at the next touch.  MapTips lists those layers: tap one to turn its MapTips off or on, or All On, All Off.  ' +
+  'The speech bubble after the layer\'s check box in the legend does the same (gold: on; white with a red slash: off).\n' +
   '  Show > Lat-Lon: then tap a spot on the map; its latitude and longitude are copied (to paste into Find > Lat-Lon or Google Maps).  ' +
   'It stays on for the next tap; choose it again to stop.\n' +
-  '  Show > Distance: tap the points one after another; the distances are listed in feet and miles.  ' +
-  'A + crosshair marks the middle of the map: drag the map to put it on the next spot, and the green box shows the distance and bearing to it.  ' +
-  'Done finishes a line (the next tap starts a new one); finished lines stay on the map and are listed as Line 1, Line 2 ...  End stops Distance and removes them.\n' +
+  '  Show > Google Map: opens Google Maps at the center of the map, at about the same scale.\n' +
   '  Show > Area by polygon: tap the corners of an area; it is shaded and its perimeter and area are shown in feet, square feet, acres and square miles.  ' +
   'The green box shows them with the crosshair as the next corner.  Done finishes the area; finished areas stay, listed as Area 1, Area 2 ...  End stops it and removes them.\n' +
   '  Show > Area within time limit: tap a starting point, then type minutes of driving (for example 5, 10, 15): the roads you can reach in each time are shaded.\n' +
@@ -72,7 +73,6 @@ const HELP_TEXT =
   '  Markups…: your own points and lines with a text, drawn in magenta.  New… asks Point or Line and the text; ' +
   'then tap the spot (a line: tap its points, then Done).  Tap a markup in the list to go to it at the scale it was made at; ' +
   'Delete removes the one picked.  Markups are kept in this browser on this phone.\n' +
-  '  Google Map: opens Google Maps at the center of the map, at about the same scale.\n' +
   '  How to use DrawMap Phone: this help.\n' +
   'The legend: tap a layer to turn it off or on; an unchecked layer\'s colors are folded away.  Hold a layer and drag it up or down to change which layer is drawn on top (the top row is on top); drag it back to undo.\n' +
   'Tap LEGEND (the title, with its small arrow) to fold the legend away to its title row; tap it again to open it.  The phone remembers it.\n' +
@@ -102,7 +102,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=54', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=55', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -343,7 +343,7 @@ async function loadLayers(c) {
   setStatus(loadStatus);
   loadLayerVisibility();
   setupLookup();
-  setupMapTips();                   // MapTips: the switches and Tools > MapTips.
+  setupMapTips();                   // MapTips: the switches and Tools > Show > MapTips.
   setupRouting(c);
   showFullExtent();
   restoreLastView();
@@ -1782,7 +1782,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=54', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=55', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -3080,7 +3080,7 @@ function drawCheckBox(x, y, size, checked) {
 // still zooms in.  Only the record tapped is read from the .DBF (see mapTip in worker.js).  As
 // DrawMapWeb2, where the mouse resting on a feature shows it.
 // Each MAPTIP layer's MapTips are switched on or off with the speech bubble in its legend row or
-// with Tools > MapTips (one entry per layer, All On, All Off); the switches are kept in this
+// with Tools > Show > MapTips (one entry per layer, All On, All Off); the switches are kept in this
 // browser for each data folder, like the layers' own on/off.  Every MAPTIP layer starts on.
 const MAPTIP_FEET = 10;
 const MAPTIP_FINGER_MM = 4;     // A finger is not as exact as a mouse: a tap reaches at least 4 mm on the screen.
@@ -3120,7 +3120,7 @@ function saveMapTipSwitches() {
   }
 }
 
-/** After loading: the switches, and Tools > MapTips (left out when no layer has MAPTIP). */
+/** After loading: the switches, and Tools > Show > MapTips (left out when no layer has MAPTIP). */
 function setupMapTips() {
   hideMapTip();
   mapTipError = false;
@@ -3973,12 +3973,16 @@ ui.tools.onclick = () => {
   if (ui.toolsMenu.hidden && ui.bmMenu.hidden) openToolsMenu();
   else { closeToolsMenu(); closeBookmarkMenu(); }
 };
-// Find, Show and Route: a tap opens (or closes) its entries below it; only one is open at a time.
+// Find, Show and Route (and MapTips inside Show): a tap opens (or closes) its entries below it;
+// only one is open at a time, besides the list it is inside.
 for (const w of ui.toolsMenu.querySelectorAll('.subWrap')) {
   const head = w.querySelector('.subHead');
   head.onclick = () => {
     const open = !w.classList.contains('open');
-    for (const o of ui.toolsMenu.querySelectorAll('.subWrap.open')) { o.classList.remove('open'); o.querySelector('.subHead').setAttribute('aria-expanded', 'false'); }
+    for (const o of ui.toolsMenu.querySelectorAll('.subWrap.open')) {
+      if (o.contains(w) && o !== w) continue;                    // Show stays open for MapTips.
+      o.classList.remove('open'); o.querySelector('.subHead').setAttribute('aria-expanded', 'false');
+    }
     w.classList.toggle('open', open);
     head.setAttribute('aria-expanded', String(open));
   };
@@ -4057,7 +4061,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=54');
+    const m = await import('./testhooks.js?v=55');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

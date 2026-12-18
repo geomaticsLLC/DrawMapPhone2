@@ -37,7 +37,7 @@ All the rules are in the [DrawMap README](https://github.com/geomaticsLLC/DrawMa
 | Copy a latitude and longitude | **Tools ▾** → **Copy Lat Lon**, then tap a spot on the map: its latitude and longitude (for example `43.657012, -70.258134`) are copied, ready to paste into Go to Lat Lon or Google Maps, and the spot gets the yellow dot. Copy Lat Lon stays on for the next tap; choose it again to stop. |
 | Measure distances | **Tools ▾** → **Measure Distance**, then tap the points one after another. Each segment shows its bearing and distance, for example `Segment 1, N 45.7388 E, 1,089 ft (0.21 mi.)`, and the running total. A **+** crosshair marks the middle of the map: drag the map to put it on the next spot, and a pale green box shows the bearing and distance to it and the total with it. **Done** finishes the measurement and leaves it on the map; the next tap starts a new one. **End** turns Measure off. |
 | Measure an area | **Tools ▾** → **Measure Area**, then tap the corners. The area is shaded, and its perimeter and area are shown in feet, square feet, acres and square miles; the pale green box shows them with the crosshair as the next corner. **Done** finishes the area; **End** turns Measure off. |
-| Open Google Maps here | **Tools ▾** → **Launch Google Map**: Google Maps opens at the center of the map, at about the same scale. |
+| Open Google Maps here | **Tools ▾** → **Show** → **Google Map**: Google Maps opens at the center of the map, at about the same scale. |
 | Turn a layer off or on | Tap its row in the legend (the check box shows whether it is drawn). ID ignores layers that are off. |
 | Which layer is on top | The legend lists the layers in the reverse order they are drawn: the layer on top of the Legend list is drawn last, topmost, and the layer at the bottom of the Legend list is drawn first, bottommost. The order is set with `LAYER_ORDER_BOTTOM_TO_TOP` in the CFG, whatever the LAYERn numbers. To change it on the phone, hold a layer's row in the legend and drag it up or down: a black line shows where it will go, and the layer moves there when you lift your finger. The phone remembers it; drag it back to undo. See the DrawMapWeb2 README. |
 | Hide the legend | Tap **LEGEND** (the title row, with its small arrow): the legend folds away to that row. Tap it again to open it. The phone remembers it. |
@@ -65,8 +65,8 @@ All the rules are in the [DrawMap README](https://github.com/geomaticsLLC/DrawMa
   current scale. (Google's **Share** link does not hold the location, so copy the numbers.)
 
 The toolbar is one row: Full, +, −, a dividing line, ◀ Prev, Next ▶, Window, Drag and **Tools ▾** (on narrow
-phones Prev and Next show only their arrows). Tools lists, in groups separated by lines: ID, MapTips ▸ (only when a layer has MapTips); Find ▸, Show ▸,
-Route ▸; Bookmarks, Markups; Google Map; Show my location, Follow my location; and the help. Show ▸ holds Lat-Lon, Distance, Area by polygon, Area within time limit and Area by time rings (the phone has no Counts within a box). Choosing a tool turns the other tools off; zooming, moving the map, Prev, Next, Show my location, Follow my location, Launch Google Map and Manage Bookmarks do not. A tool that is on (Find Route, Follow my location, Copy Lat Lon, Measure Distance, Measure Area,
+phones Prev and Next show only their arrows). Tools lists, in groups separated by lines: ID, Distance; Find ▸, Show ▸,
+Route ▸; Bookmarks, Markups; Show my location, Follow my location; and the help. Show ▸ holds MapTips ▸ (only when a layer has MapTips), Lat-Lon, Google Map, Area by polygon, Area within time limit and Area by time rings (the phone has no Counts within a box). Choosing a tool turns the other tools off; zooming, moving the map, Prev, Next, Show my location, Follow my location, Launch Google Map and Manage Bookmarks do not. A tool that is on (Find Route, Follow my location, Copy Lat Lon, Measure Distance, Measure Area,
 ID) has a check mark in the list.
 
 Street names are shown along the roads, in black, when you zoom in to 500 feet to the inch on
@@ -83,7 +83,7 @@ MapTips (`LAYERn_MAPTIP`): on a computer the box with a feature's fields shows w
 on it; the phone has no mouse, so a tap shows it. With no tool on (Drag is a tool here), tap a road or a
 point of a layer with MapTips: a small box above it shows the fields, for example `MAIN ST`. A finger is not as
 exact as a mouse, so a tap reaches at least 4 mm on the screen (or 10 feet on the ground, if that is farther). It goes at
-the next touch or when the map moves; a double-tap still zooms in. **Tools ▾ → MapTips** (there only
+the next touch or when the map moves; a double-tap still zooms in. **Tools ▾ → Show → MapTips** (there only
 when a layer has `LAYERn_MAPTIP`) lists those layers with a check mark for each one that is on, and
 **All On** and **All Off**; the speech bubble after the check box in the legend does the same (gold: on,
 white with a red slash: off). The choice is kept in the phone's browser, one set per data set. The

@@ -74,6 +74,8 @@ the screen or closer. To keep the map readable, labels go on the longest straigh
 labels are left out, and a name is not repeated within about 3 inches. The layer settings are
 `LAYERn_LABEL_FIELDS` (for example `StreetName,Suffix`, joined with spaces) and
 `LAYERn_LABEL_SCALE` (feet to the inch: 500 for Maine, default 200), as in the DrawMap web page.
+`LAYERn_LABEL_POSITION=ON_INDEX` puts contour numbers in the index contours instead, in the line's
+color with a gap in the line (`ON_LINE`: in every line; `ABOVE`: the default).
 
 MapTips (`LAYERn_MAPTIP`): on a computer the box with a feature's fields shows when the mouse rests
 on it; the phone has no mouse, so a tap shows it. With no tool on (Drag is a tool here), tap a road or a

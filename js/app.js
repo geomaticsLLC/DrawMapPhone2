@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=55';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=55';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=55';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=55';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=56';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=56';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=56';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=56';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -48,7 +48,10 @@ const HELP_TEXT =
   '  ID: then tap near a road or a point, or inside a polygon, to see its record.  Close keeps ID on for the next tap; Cancel (or choosing ID again) stops it.\n' +
   '  Distance: tap the points one after another; the distances are listed in feet and miles.  ' +
   'A + crosshair marks the middle of the map: drag the map to put it on the next spot, and the green box shows the distance and bearing to it.  ' +
-  'Done finishes a line (the next tap starts a new one); finished lines stay on the map and are listed as Line 1, Line 2 ...  End stops Distance and removes them.\n' +
+  'Done finishes a line (the next tap starts a new one); finished lines stay on the map and are listed as Line 1, Line 2 ...  End stops Distance and removes them.  ' +
+  'With a contour layer, Profile (under End) shows the heights along the line, read where it crosses the contours, in a panel at the bottom: ' +
+  'the lowest and highest point, the climb, the descent and the steepest slope (over 20 ft or more).  A finger on the chart shows the height there and a red dot on the map line; ' +
+  'a dashed stretch crosses the same contour twice (the hilltop or hollow between is not known).  Save CSV downloads the points.\n' +
   '  Find > Address…: type a house number and street (for example 25 Main St), and a comma and the town if needed; a red dot marks the number on the street.\n' +
   '  Find > Street…, Intersection…: type a name (or two names separated by & for where they meet), then pick one of the matches.\n' +
   '  Find > Lat-Lon…: type a latitude and longitude (or paste ones copied in Google Maps); Go to centers the map there with a yellow dot.\n' +
@@ -90,7 +93,7 @@ const ui = {
   prev: $('btnPrev'), next: $('btnNext'),
   id: $('btnId'), measure: $('btnMeasure'), zoomLabel: $('zoomLabel'),
   bookmarks: $('btnBookmarks'), bmMenu: $('bmMenu'), markups: $('btnMarkups'),
-  tools: $('btnTools'), toolsMenu: $('toolsMenu'), findItems: $('findItems'), measureDone: $('measureDone'), measureEnd: $('measureEnd'),
+  tools: $('btnTools'), toolsMenu: $('toolsMenu'), findItems: $('findItems'), measureDone: $('measureDone'), measureEnd: $('measureEnd'), measureProfile: $('measureProfile'),
   measureLive: $('measureLive'),
   route: $('btnRoute'), multiStop: $('btnMultiStop'), routeBox: $('routeBox'), routeText: $('routeText'), routeClear: $('routeClear'),
   routeExport: $('routeExport'), driveTime: $('btnDriveTime'), rings: $('btnRings'),
@@ -102,7 +105,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=55', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=56', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -159,6 +162,7 @@ let idMode = false, idBusy = false;
 let measureMode = false, measurePoints = [], measureTotalFeet = 0;
 let measureMouse = null;              // Distance, Area: mouse position for the rubber-band line (a mouse only), or null.
 let measureArea = false;              // True: measureMode is the Area tool (it shares Distance's mode).
+let prof = null;                      // Elevation profile (Distance, Profile): {k, name, path, segFeet, total, points, hoverX, marker}, or null.
 let measureFinished = false;          // Done was tapped: the measurement stays shown; the next tap starts a new one.
 let measureDone = [];                 // Finished lines (areas): [{points, text}], kept on the map and in the box.
 let measureCount = 0, measureCurrentText = '';   // The number and box text of the line (area) being tapped.
@@ -1070,6 +1074,7 @@ function drawMeasureLine() {
   if (!measureMode) return;
   for (const d of measureDone) drawMeasured(d.points, null);
   if (measurePoints.length > 0) drawMeasured(measurePoints, measureCursor());
+  drawProfileMarker();
 }
 
 /** One line (area); cur: the mouse or crosshair for the one being tapped, else null. */
@@ -1538,6 +1543,8 @@ function setMeasureMode(on) {
   ui.area.setAttribute('aria-pressed', String(on && measureArea));
   ui.measureDone.hidden = !(measureMode || routeMode);
   ui.measureEnd.hidden = !(measureMode || routeMode);
+  ui.measureProfile.hidden = !(measureMode && !measureArea && profileLayer() >= 0);   // Profile: with a contour layer.
+  closeProfile();
   measureMouse = null;
   clearMeasurement();
   showPrompt(on ? (measureArea ? AREA_PROMPT : MEASURE_PROMPT) : '');
@@ -1782,7 +1789,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=55', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=56', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -4051,6 +4058,289 @@ async function openSample(name) {
 }
 $('btnSample').onclick = () => openSample('maine');
 
+// ---- Elevation profile (Distance, the Profile button under End; as DrawMap Web and DrawMapPC2) ----
+// Tap a line with Distance, then tap Profile: the heights along the line are read from the
+// contour layer (the first line layer with LAYERn_INDEX_FIELD, whose field holds each line's
+// elevation).  Every place where the line crosses a contour is a point of the profile: its
+// distance along the line (geodetic feet, as in the Distance window) and the contour's value;
+// between two crossings the height is drawn as a straight slope.  Where the line crosses the same
+// contour twice in a row the hilltop (or hollow) between is not known: that stretch is dashed.
+// Before the first crossing and after the last the height is not known, so the profile starts
+// and ends there.  A finger (or the mouse) on the chart shows the distance and height there and
+// a red dot on the map line; both stay when it is lifted.  The panel is along the bottom of the
+// map.  Save CSV downloads the points.  Slopes take the elevations to be in feet, the unit of the distances.
+const PROFILE_STEEP_MIN_FT = 20;        // Steepest is the average slope over at least this.
+const PROFILE_COLOR = 'rgb(139,69,19)'; // SaddleBrown, as the Windows DrawMap.
+
+/** The contour layer: the first line layer with INDEX_FIELD values, or -1. */
+function profileLayer() {
+  if (!data) return -1;
+  return data.layers.findIndex((l) => l.hasValues);
+}
+
+/** Profile: the line being clicked (2 points or more), else the last finished one. */
+async function showProfile() {
+  const path = measurePoints.length >= 2 ? measurePoints.slice()
+    : measureDone.length > 0 ? measureDone[measureDone.length - 1].points.slice() : null;
+  if (!path) {
+    showMessage('Elevation profile', 'Tap two or more points of a line on the map first, then Profile.');
+    return;
+  }
+  const k = profileLayer();
+  if (k < 0) return;
+  const segFeet = [];
+  for (let i = 1; i < path.length; i++) segFeet.push(geodeticDistance(path[i - 1].lat, path[i - 1].lon, path[i].lat, path[i].lon) / 0.3048);
+  const flat = [];
+  for (const p of path) flat.push(p.lon, p.lat);
+  let res;
+  try {
+    res = await request('profile', { k, path: flat, segFeet });
+  } catch (err) {
+    showMessage('Elevation profile', err.message);
+    return;
+  }
+  const lc = cfg.layers[k];
+  prof = {
+    k, name: `${lc.shapePath.split(/[\\/]/).pop().replace(/\.shp$/i, '')} (${lc.colorField})`,
+    path, segFeet, total: segFeet.reduce((a, b) => a + b, 0), points: res.points, hoverX: -1, marker: null,
+  };
+  openProfile();
+  invalidate();
+}
+
+const fmt0 = (x) => x.toLocaleString(undefined, { maximumFractionDigits: 0 });
+
+/** The text above the chart: crossings, lowest, highest, climb, descent, steepest. */
+function profileSummary() {
+  const pts = prof.points;
+  let s = `${prof.name}:  ${fmt0(pts.length)} contour crossings along ${feetAndMiles(prof.total)}.`;
+  if (pts.length < 2) return s + '  The line must cross at least two contours for a profile.';
+  let lo = Infinity, hi = -Infinity, climb = 0, descent = 0, flat = false;
+  for (const p of pts) { lo = Math.min(lo, p.elev); hi = Math.max(hi, p.elev); }
+  for (let i = 1; i < pts.length; i++) {
+    const de = pts[i].elev - pts[i - 1].elev;
+    if (de > 0) climb += de; else descent -= de;
+    if (de === 0) flat = true;
+  }
+  // Steepest: the average slope over a stretch of at least PROFILE_STEEP_MIN_FT, so two close
+  // contours a few feet apart do not give a misleading figure (a shorter line: its whole length).
+  let steep = 0, steepAt = 0;
+  const steepMin = Math.min(PROFILE_STEEP_MIN_FT, pts[pts.length - 1].dist - pts[0].dist);
+  if (steepMin > 0) {
+    let j = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (j <= i) j = i + 1;
+      while (j < pts.length - 1 && pts[j].dist - pts[i].dist < steepMin) j++;
+      const dd = pts[j].dist - pts[i].dist;
+      if (dd < steepMin) break;
+      const sl = Math.abs(pts[j].elev - pts[i].elev) / dd;
+      if (sl > steep) { steep = sl; steepAt = (pts[i].dist + pts[j].dist) / 2; }
+    }
+  }
+  const change = pts[pts.length - 1].elev - pts[0].elev;
+  s += `\nLowest ${fmt0(lo)} ft, highest ${fmt0(hi)} ft.  Climb ${fmt0(climb)} ft, descent ${fmt0(descent)} ft ` +
+    `(start to end: ${change > 0 ? '+' : ''}${fmt0(change)} ft).  Steepest ${fmt0(steep * 100)}% (over ${fmt0(PROFILE_STEEP_MIN_FT)} ft or more) at ${fmt0(steepAt)} ft along.`;
+  s += `\nFirst contour at ${fmt0(pts[0].dist)} ft along, last at ${fmt0(pts[pts.length - 1].dist)} ft: the height before and after them is not known.`;
+  if (flat) s += '  Dashed: the same contour crossed twice; the hilltop or hollow between is not known (within one contour interval).';
+  return s;
+}
+
+/** Open the profile panel along the bottom of the map (or show the new profile in it). */
+function openProfile() {
+  $('profileInfo').textContent = profileSummary();
+  $('profilePanel').hidden = false;
+  drawProfileChart();
+}
+/** Close the profile panel (Cancel, ✕, or Distance ends). */
+function closeProfile() {
+  const panel = $('profilePanel');
+  if (!panel || (panel.hidden && !prof)) return;
+  panel.hidden = true;
+  prof = null;
+  invalidate();
+}
+
+/** A round step (1, 2 or 5 times a power of 10) of about range / count. */
+function niceStep(range, count) {
+  if (range <= 0) return 1;
+  const raw = range / count, p = Math.pow(10, Math.floor(Math.log10(raw)));
+  for (const m of [1, 2, 5, 10]) if (raw <= m * p) return m * p;
+  return 10 * p;
+}
+
+/** The chart's plot area (device pixels) and its ranges. */
+function profileFrame(c, g, textH) {
+  const pts = prof.points;
+  let lo = Infinity, hi = -Infinity;
+  for (const p of pts) { lo = Math.min(lo, p.elev); hi = Math.max(hi, p.elev); }
+  const yStep = niceStep(Math.max(hi - lo, 1), 5);
+  const y0 = Math.floor(lo / yStep) * yStep;
+  let y1 = Math.ceil(hi / yStep) * yStep;
+  if (y1 <= y0) y1 = y0 + yStep;
+  const x1 = Math.max(prof.total, 1);
+  const left = g.measureText(fmt0(-y1) + ' ft').width + 10 * dpr, right = 16 * dpr;
+  const top = 10 * dpr, bottom = textH * 2.7 + 6 * dpr;
+  const plot = { left, top, width: Math.max(10, c.width - left - right), height: Math.max(10, c.height - top - bottom) };
+  plot.right = plot.left + plot.width; plot.bottom = plot.top + plot.height;
+  return {
+    plot, x0: 0, x1, y0, y1, yStep,
+    px: (d) => plot.left + d / x1 * plot.width,
+    py: (e) => plot.bottom - (e - y0) / (y1 - y0) * plot.height,
+  };
+}
+
+/** The height at feet along the line, between the crossings around it (null outside them). */
+function profileHeightAt(feet) {
+  const pts = prof.points;
+  if (pts.length < 2 || feet < pts[0].dist || feet > pts[pts.length - 1].dist) return null;
+  for (let i = 1; i < pts.length; i++) {
+    if (feet <= pts[i].dist) {
+      const dd = pts[i].dist - pts[i - 1].dist, t = dd > 0 ? (feet - pts[i - 1].dist) / dd : 0;
+      return pts[i - 1].elev + t * (pts[i].elev - pts[i - 1].elev);
+    }
+  }
+  return pts[pts.length - 1].elev;
+}
+
+/** The point at feet along the line ({lat, lon}), as the Distance window measures it. */
+function profilePlace(feet) {
+  let start = 0;
+  const path = prof.path;
+  for (let s = 0; s < path.length - 1; s++) {
+    const seg = prof.segFeet[s];
+    if (feet <= start + seg || s === path.length - 2) {
+      const t = seg > 0 ? Math.max(0, Math.min(1, (feet - start) / seg)) : 0;
+      return { lat: path[s].lat + t * (path[s + 1].lat - path[s].lat), lon: path[s].lon + t * (path[s + 1].lon - path[s].lon) };
+    }
+    start += seg;
+  }
+  return path[0];
+}
+
+function drawProfileChart() {
+  const c = $('profileCanvas');
+  if (!prof || $('profilePanel').hidden) return;
+  const d = window.devicePixelRatio || 1;
+  c.width = Math.max(1, Math.round(c.clientWidth * d));
+  c.height = Math.max(1, Math.round(c.clientHeight * d));
+  const g = c.getContext('2d');
+  const fontPx = parseFloat(getComputedStyle(c).fontSize) || 13;
+  g.font = `${fontPx * dpr}px ${getComputedStyle(c).fontFamily}`;
+  g.textBaseline = 'top';
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  const textH = fontPx * 1.25 * dpr;
+  if (prof.points.length < 2) {
+    g.fillStyle = 'gray';
+    g.fillText('Fewer than two contours are crossed: no profile.', 10 * dpr, 10 * dpr);
+    return;
+  }
+  const fr = profileFrame(c, g, textH), P = fr.plot;
+  const line = (x0, y0, x1, y1) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
+  g.lineWidth = 1;
+  g.strokeStyle = 'rgb(225,225,225)';
+  g.fillStyle = '#000';
+  for (let y = fr.y0; y <= fr.y1 + fr.yStep / 1000; y += fr.yStep) {      // Elevation lines and labels.
+    const py = Math.round(fr.py(y)) + 0.5;
+    line(P.left, py, P.right, py);
+    const t = fmt0(y) + ' ft';
+    g.fillText(t, P.left - g.measureText(t).width - 4 * dpr, py - textH / 2);
+  }
+  const miles = fr.x1 >= 2 * 5280, unit = miles ? 5280 : 1;               // Distance: feet, or miles for a long line.
+  const xStep = niceStep(fr.x1 / unit, 6) * unit;
+  for (let x = 0; x <= fr.x1 + xStep / 1000; x += xStep) {
+    const px = Math.round(fr.px(x)) + 0.5;
+    line(px, P.top, px, P.bottom);
+    const t = miles ? (x / 5280).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' mi' : fmt0(x) + ' ft';
+    const w = g.measureText(t).width;
+    g.fillText(t, Math.min(px - w / 2, P.right - w + 14 * dpr), P.bottom + textH / 2 + 2 * dpr);   // Below the lowest elevation label.
+  }
+  g.strokeStyle = 'gray';
+  g.strokeRect(Math.round(P.left) + 0.5, Math.round(P.top) + 0.5, Math.round(P.width), Math.round(P.height));
+  const caption = 'Distance along the line';
+  g.fillStyle = 'dimgray';
+  g.fillText(caption, P.left + (P.width - g.measureText(caption).width) / 2, P.bottom + textH * 1.5 + 5 * dpr);
+  // The profile: straight between crossings, dashed where the same contour is crossed twice.
+  const pts = prof.points;
+  g.strokeStyle = PROFILE_COLOR;
+  g.lineWidth = 2 * dpr;
+  g.lineJoin = 'round';
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    g.setLineDash(a.elev === b.elev ? [6 * dpr, 4 * dpr] : []);
+    line(fr.px(a.dist), fr.py(a.elev), fr.px(b.dist), fr.py(b.elev));
+  }
+  g.setLineDash([]);
+  g.fillStyle = PROFILE_COLOR;
+  for (const p of pts) {
+    const r = (p.isIndex ? 3 : 2) * dpr;
+    g.beginPath(); g.arc(fr.px(p.dist), fr.py(p.elev), r, 0, 2 * Math.PI); g.fill();
+  }
+  // The mouse: a line across the chart and the distance and height there.
+  if (prof.hoverX >= 0) {
+    const hx = prof.hoverX, dist = (hx - P.left) / P.width * fr.x1, h = profileHeightAt(dist);
+    g.strokeStyle = 'red';
+    g.lineWidth = 1;
+    line(Math.round(hx) + 0.5, P.top, Math.round(hx) + 0.5, P.bottom);
+    const t = `${fmt0(dist)} ft along,  ` + (h === null ? 'height not known' : h.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' ft');
+    const w = g.measureText(t).width, tx = Math.min(hx + 6 * dpr, P.right - w);
+    g.fillStyle = 'rgba(255,255,255,0.86)';
+    g.fillRect(tx, P.top + 2, w, textH);
+    g.fillStyle = 'red';
+    g.fillText(t, tx, P.top + 2);
+    if (h !== null) { g.beginPath(); g.arc(hx, fr.py(h), 3 * dpr, 0, 2 * Math.PI); g.fill(); }
+  }
+}
+
+/** A finger (or the mouse) on the chart: the place along the line, on the chart and on the map. */
+function profilePointer(e) {
+  if (!prof || prof.points.length < 2) return;
+  const c = $('profileCanvas'), r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  const g = c.getContext('2d');
+  const fontPx = parseFloat(getComputedStyle(c).fontSize) || 13;
+  g.font = `${fontPx * dpr}px ${getComputedStyle(c).fontFamily}`;
+  const fr = profileFrame(c, g, fontPx * 1.25 * dpr), x = (e.clientX - r.left) * d;
+  if (x < fr.plot.left || x > fr.plot.right) { prof.hoverX = -1; prof.marker = null; }
+  else { prof.hoverX = x; prof.marker = profilePlace((x - fr.plot.left) / fr.plot.width * fr.x1); }
+  drawProfileChart();
+  invalidate();
+}
+
+/** The red dot on the map line for the finger on the chart (drawn with the Distance lines). */
+function drawProfileMarker() {
+  if (!prof || !prof.marker) return;
+  const s = toScreen(prof.marker.lon, prof.marker.lat), r = 5 * dpr;
+  ctx.beginPath();
+  ctx.ellipse(s.x + dragOffset.x, s.y + dragOffset.y, r, r, 0, 0, 2 * Math.PI);
+  ctx.fillStyle = 'red';
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#fff';
+  ctx.stroke();
+}
+
+/** Save CSV: the profile's points (distance, elevation, index contour, Lat, Lon) as a download. */
+function saveProfileCsv() {
+  if (!prof || prof.points.length === 0) return;
+  let s = 'Distance_ft,Elevation,Index,Lat,Lon\r\n';
+  for (const p of prof.points) s += `${p.dist.toFixed(1)},${p.elev},${p.isIndex ? 1 : 0},${p.lat.toFixed(7)},${p.lon.toFixed(7)}\r\n`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([s], { type: 'text/csv' }));
+  a.download = 'DrawMap_Profile.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+$('profileCanvas').addEventListener('pointermove', profilePointer);
+$('profileCanvas').addEventListener('pointerdown', profilePointer);
+$('profileSave').onclick = saveProfileCsv;
+$('profileCancel').onclick = closeProfile;
+$('profileClose').onclick = closeProfile;
+ui.measureProfile.onclick = showProfile;
+new ResizeObserver(() => drawProfileChart()).observe($('profileCanvas'));
+
 new ResizeObserver(invalidate).observe($('mapArea'));
 window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener?.('change', invalidate);
 
@@ -4061,7 +4351,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=55');
+    const m = await import('./testhooks.js?v=56');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

@@ -134,7 +134,6 @@ LAYER9_SYMBOL_COLOR=GOLD
 'LAYER9_COUNT_SUM=
 
 
-
 '---------------- Route tool (see RoutingOnRoads\RoutingCore\RoutingConfig.vb) ----------------
 ROADS_SHAPEFILE=C:\GIS_Data\SampleShapeFiles\ME_E911ROADS.SHP
 GRAPH_FILE=C:\GIS_Data\SampleShapeFiles\ME_E911ROADS.rgraph

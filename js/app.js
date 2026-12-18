@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=51';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=51';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=51';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=51';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=52';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=52';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=52';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=52';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -74,7 +74,7 @@ const HELP_TEXT =
   'Delete removes the one picked.  Markups are kept in this browser on this phone.\n' +
   '  Google Map: opens Google Maps at the center of the map, at about the same scale.\n' +
   '  How to use DrawMap Phone: this help.\n' +
-  'The legend: tap a layer to turn it off or on; an unchecked layer\'s colors are folded away.\n' +
+  'The legend: tap a layer to turn it off or on; an unchecked layer\'s colors are folded away.  Hold a layer and drag it up or down to change which layer is drawn on top (the top row is on top); drag it back to undo.\n' +
   'Tap LEGEND (the title, with its small arrow) to fold the legend away to its title row; tap it again to open it.  The phone remembers it.\n' +
   'A layer can be set to show only at some zoom levels (LAYERn_MIN_SCALE, _MAX_SCALE); outside them it is not drawn and its name in the legend is gray.\n' +
   'When a new version is published, a yellow bar at the top says so: tap Reload to load it.\n' +
@@ -102,7 +102,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=51', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=52', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -202,6 +202,9 @@ let legendRows = [];                  // Per layer, LAYER1 first: its legend row
 let legendFolded = (() => { try { return localStorage.getItem('drawmap.legendFolded') === '1'; } catch { return false; } })();   // Hide the legend: only its title row shows.
 let legendTitleRect = null;            // The legend's title row {x, y, w, h}: a click folds or opens the legend.
 let legendClick = -1;                 // Legend row the finger (or mouse) went down on, or -1.
+let layerOrder = null;          // Drawing order, bottom first: cfg.drawOrder, or as dragged in the legend.
+let layerOrderKey = '';         // localStorage key of the open data folder's layer order.
+let legendDrag = null;          // While a legend row is held: { k, y0, active, slot }.
 let tipClick = -1;                    // Legend MapTip bubble the finger went down on, or -1.
 let highlight = null, highlightTimer = 0;
 let dragging = false, dragStart = { x: 0, y: 0 }, dragOffset = { x: 0, y: 0 }, dragMoved = false, lastDragMoved = false;
@@ -296,6 +299,8 @@ async function openFolder(folder) {
   markupKey = 'drawmap.markups:' + folder.name;
   markupCache = null;
   layersKey = 'drawmap.layers:' + folder.name;
+  layerOrderKey = 'drawmap.layerOrder:' + folder.name;
+  layerOrder = null;
   mapTipsKey = 'drawmap.maptips:' + folder.name;
   lastViewKey = 'drawmap.lastview:' + folder.name;
   await loadLayers(c);
@@ -534,12 +539,12 @@ function dotPixels(k) {
 
 /** The layers in legend order, top row first: LAYER_ORDER_BOTTOM_TO_TOP the other way round (default LAYER1 first). */
 function legendOrder() {
-  return [...cfg.drawOrder].reverse();
+  return [...currentDrawOrder()].reverse();
 }
 
 function symbolsForWorker() {
   // rank: the layer's place in LAYER_ORDER_BOTTOM_TO_TOP (0 is drawn first, at the bottom).
-  return cfg.layers.map((lc, k) => ({ rank: cfg.drawOrder.indexOf(k), sizePx: dotPixels(k), classPx: lc.colorRanges.map((g) => (g.sizeMm > 0 ? Math.max(1, g.sizeMm * 96 * dpr / 25.4) : 0)), color: lc.color, fill: lc.fill, fillOpacity: lc.fillOpacity, hidden: !isLayerDrawn(k),
+  return cfg.layers.map((lc, k) => ({ rank: currentDrawOrder().indexOf(k), sizePx: dotPixels(k), classPx: lc.colorRanges.map((g) => (g.sizeMm > 0 ? Math.max(1, g.sizeMm * 96 * dpr / 25.4) : 0)), color: lc.color, fill: lc.fill, fillOpacity: lc.fillOpacity, hidden: !isLayerDrawn(k),
     label: lc.labelFields.length ? { scale: lc.labelScale, dpi: 96 * dpr } : null }));
 }
 
@@ -1453,6 +1458,7 @@ function drawLegend(R) {
     ctx.fillText(r.label, x0 + sx + sampleW + gap, cy);
     y += r.h;
   });
+  drawLegendDropLine(x0, boxW);           // Dragging a row to reorder the layers.
   return x0 + boxW;
 }
 
@@ -1756,7 +1762,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=51', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=52', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2556,7 +2562,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const sp = eventPos(e), p = toFrame(sp);
   touches.set(e.pointerId, sp);
   try { canvas.setPointerCapture(e.pointerId); } catch { /* Not capturable. */ }
-  if (touches.size === 2) { legendClick = -1; tipClick = -1; hideMapTip(); startPinch(); return; }
+  if (touches.size === 2) { legendClick = -1; tipClick = -1; legendDrag = null; hideMapTip(); startPinch(); return; }
   if (touches.size > 2 || pinch || pinchEnded || e.button !== 0) return;
   lastDragMoved = false;
   // A tap on a legend row turns its layer off or on (whatever tool is active).
@@ -2565,7 +2571,7 @@ canvas.addEventListener('pointerdown', (e) => {
   tipClick = legendTipAt(sp);           // The MapTip bubble in a legend row: that layer's MapTips on or off.
   if (tipClick >= 0) return;
   legendClick = legendRowAt(sp);
-  if (legendClick >= 0) return;
+  if (legendClick >= 0) { legendPress(legendClick, sp); return; }   // On lifting: a tap turns it off or on, a drag moves it.
   if (onNorthArrow(sp)) { arrowTap = true; return; }   // A tap on the north arrow puts north back up.
   if (rotateMode) {                                   // Rotate: the drag turns the map about its middle.
     rotating = { a0: pointerAngle(sp), r0: rotation };
@@ -2585,6 +2591,7 @@ canvas.addEventListener('pointermove', (e) => {
   const sp = eventPos(e), p = toFrame(sp);
   if (touches.has(e.pointerId)) touches.set(e.pointerId, sp);
   if (pinch) { if (touches.size >= 2) movePinch(); return; }
+  if (legendDrag) { legendDragMove(sp, mmPx(2)); return; }   // Dragging a legend row.
   if (e.pointerType === 'mouse') canvas.classList.toggle('legendRow', !dragging && !rotating && (legendRowAt(sp) >= 0 || onLegendTitle(sp) || onNorthArrow(sp)));
   if (rotating) {
     setRotation(Math.round(rotating.r0 + (pointerAngle(sp) - rotating.a0) * 180 / Math.PI));
@@ -2624,7 +2631,7 @@ function pointerEnd(e, cancelled) {
 }
 
 canvas.addEventListener('pointerup', (e) => {
-  if (pointerEnd(e, false) || !data) { legendClick = -1; tipClick = -1; arrowTap = false; return; }
+  if (pointerEnd(e, false) || !data) { legendClick = -1; tipClick = -1; legendDrag = null; arrowTap = false; return; }
   if (rotating) { endRotateDrag(); return; }
   const sp = eventPos(e), p = toFrame(sp);
   if (arrowTap) {                        // Lifted on the north arrow: north back up.
@@ -2646,6 +2653,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (legendClick >= 0) {                // Lifted on the same legend row: a tap on it.
     const row = legendClick;
     legendClick = -1;
+    if (legendDragEnd()) return;          // Dragged: the layer moved.
     if (e.button === 0 && legendRowAt(sp) === row) toggleLayer(row);
     return;
   }
@@ -2678,7 +2686,7 @@ canvas.addEventListener('pointerup', (e) => {
     finishRoute();                      // Right-click finishes the route, as Done.
   }
 });
-canvas.addEventListener('pointercancel', (e) => { legendClick = -1; tipClick = -1; arrowTap = false; endRotateDrag(); pointerEnd(e, true); });
+canvas.addEventListener('pointercancel', (e) => { legendClick = -1; tipClick = -1; if (legendDrag) { legendDrag = null; canvas.classList.remove('move'); invalidate(); } arrowTap = false; endRotateDrag(); pointerEnd(e, true); });
 canvas.addEventListener('lostpointercapture', () => { endDrag(); endRotateDrag(); });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 // Distance, Area: the rubber-band line goes when the mouse leaves the map.
@@ -2910,6 +2918,115 @@ function toggleLayer(k) {
   const lc = cfg.layers[k];
   setStatus(`${lc.name} (${lc.shapePath.split(/[\\/]/).pop().replace(/\.shp$/i, '')}) ${layerVisible[k] ? 'shown' : 'hidden'}.`);
   invalidate();
+}
+
+const LAYER_ORDER_UNDO = "Drag it back to undo.";
+
+// ---- Reorder the layers by dragging in the legend ----
+// Hold a layer's legend row and move it up or down: a black line shows where it will go, and on
+// release the layer moves there (the top row is drawn on top).  A click or tap without moving still
+// turns the layer off or on.  The order is kept in this browser for this data folder, with the
+// configuration file's order of that time: when the file's LAYER_ORDER_BOTTOM_TO_TOP (or its layers)
+// change, the file's order is used again.  The O key (Web) puts the layers back in the file's order.
+
+/** The drawing order in use, bottom first. */
+function currentDrawOrder() {
+  if (!layerOrder || layerOrder.length !== cfg.layers.length) layerOrder = loadLayerOrder();
+  return layerOrder;
+}
+
+function loadLayerOrder() {
+  const fromCfg = [...cfg.drawOrder];
+  try {
+    const s = JSON.parse(localStorage.getItem(layerOrderKey) || 'null');
+    const o = s && s.cfg === fromCfg.join(',') && Array.isArray(s.order) ? s.order : null;
+    if (o && o.length === fromCfg.length && new Set(o).size === o.length && o.every((k) => Number.isInteger(k) && k >= 0 && k < fromCfg.length)) return o;
+  } catch { /* None saved, or not readable: the file's order. */ }
+  return fromCfg;
+}
+
+function saveLayerOrder() {
+  try {
+    if (layerOrder.join(',') === cfg.drawOrder.join(',')) localStorage.removeItem(layerOrderKey);
+    else localStorage.setItem(layerOrderKey, JSON.stringify({ cfg: cfg.drawOrder.join(','), order: layerOrder }));
+  } catch { /* Not saved: the order still holds until the page is closed. */ }
+}
+
+/** The legend slot (0 = above the top row) nearest canvas height y. */
+function legendSlotAt(y) {
+  const order = legendOrder();
+  for (let j = 0; j < order.length; j++) {
+    const r = legendRows[order[j]];
+    if (r && y < r.y + r.h / 2) return j;
+  }
+  return order.length;
+}
+
+/** The pointer went down on layer k's legend row: a click or the start of a drag. */
+function legendPress(k, sp) {
+  legendDrag = { k, y0: sp.y, active: false, slot: 0 };
+}
+
+/** The pointer moved while a legend row is held (slop: how far before it counts as a drag). */
+function legendDragMove(sp, slop) {
+  if (!legendDrag.active && Math.abs(sp.y - legendDrag.y0) > slop) {
+    legendDrag.active = true;
+    hideMapTip();
+  }
+  if (!legendDrag.active) return;
+  const slot = legendSlotAt(sp.y);
+  if (slot !== legendDrag.slot) { legendDrag.slot = slot; invalidate(); }
+  canvas.classList.add('move');
+  setStatus(`Let go to move ${layerTitle(legendDrag.k)} here in the legend (the top row is drawn on top).`);
+}
+
+/** The pointer came up after legendPress: true if the row was dragged (and the layer moved). */
+function legendDragEnd() {
+  const d = legendDrag;
+  legendDrag = null;
+  if (!d || !d.active) return false;
+  canvas.classList.remove('move');
+  moveLayer(d.k, d.slot);
+  return true;
+}
+
+/** Move layer k to legend slot (before that row; the row count = the bottom). */
+function moveLayer(k, slot) {
+  const order = legendOrder();                 // Top first.
+  const from = order.indexOf(k);
+  if (from < 0) return;
+  if (slot > from) slot--;
+  slot = Math.max(0, Math.min(order.length - 1, slot));
+  if (slot === from) { setStatus(`${layerTitle(k)} was not moved.`); invalidate(); return; }
+  order.splice(from, 1);
+  order.splice(slot, 0, k);
+  layerOrder = order.reverse();                // Bottom first.
+  saveLayerOrder();
+  setStatus(`${layerTitle(k)} moved${slot === 0 ? ' to the top' : slot === order.length - 1 ? ' to the bottom' : ''}.  ${LAYER_ORDER_UNDO}`);
+  invalidate();
+}
+
+/** The layers back in the configuration file's order. */
+function resetLayerOrder() {
+  if (currentDrawOrder().join(',') === cfg.drawOrder.join(',')) { setStatus("The layers are already in the configuration file's order."); return; }
+  layerOrder = [...cfg.drawOrder];
+  saveLayerOrder();
+  setStatus("The layers are back in the configuration file's order.");
+  invalidate();
+}
+
+/** While a legend row is dragged: the row shaded and a black line where it will go. */
+function drawLegendDropLine(x0, boxW) {
+  if (!legendDrag || !legendDrag.active || !legendRows[legendDrag.k]) return;
+  const order = legendOrder();
+  const last = legendRows[order[order.length - 1]];
+  const y = legendDrag.slot < order.length ? legendRows[order[legendDrag.slot]].y : last.y + last.h;
+  const r = legendRows[legendDrag.k];
+  ctx.fillStyle = 'rgba(0,0,0,0.24)';
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.fillStyle = '#000';
+  const w = Math.max(2, Math.round(2 * dpr));
+  ctx.fillRect(x0 + 2, Math.round(y - w / 2), boxW - 4, w);
 }
 
 /** A check box at (x, y): white square, dark border, and a check mark if checked. */
@@ -3920,7 +4037,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=51');
+    const m = await import('./testhooks.js?v=52');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

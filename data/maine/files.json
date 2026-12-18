@@ -5,34 +5,40 @@
         "size":  4194
     },
     {
-        "name":  "Biddeford_2ft_Contours_Simplified_3ft_Integer.colors",
+        "name":  "Biddeford_2ft_Contours.colors",
         "kind":  "file",
         "size":  584527,
-        "url":  "/DrawMapWeb2/data/maine/Biddeford_2ft_Contours_Simplified_3ft_Integer.colors"
+        "url":  "/DrawMapWeb2/data/maine/Biddeford_2ft_Contours.colors"
     },
     {
-        "name":  "Biddeford_2ft_Contours_Simplified_3ft_Integer.dbf",
+        "name":  "Biddeford_2ft_Contours.dbf",
         "kind":  "file",
         "size":  1167538,
-        "url":  "/DrawMapWeb2/data/maine/Biddeford_2ft_Contours_Simplified_3ft_Integer.dbf"
+        "url":  "/DrawMapWeb2/data/maine/Biddeford_2ft_Contours.dbf"
     },
     {
-        "name":  "Biddeford_2ft_Contours_Simplified_3ft_Integer.prj",
+        "name":  "Biddeford_2ft_Contours.labels",
+        "kind":  "file",
+        "size":  584527,
+        "url":  "/DrawMapWeb2/data/maine/Biddeford_2ft_Contours.labels"
+    },
+    {
+        "name":  "Biddeford_2ft_Contours.prj",
         "kind":  "file",
         "size":  505,
-        "url":  "/DrawMapWeb2/data/maine/Biddeford_2ft_Contours_Simplified_3ft_Integer.prj"
+        "url":  "/DrawMapWeb2/data/maine/Biddeford_2ft_Contours.prj"
     },
     {
-        "name":  "Biddeford_2ft_Contours_Simplified_3ft_Integer.shp",
+        "name":  "Biddeford_2ft_Contours.shp",
         "kind":  "file",
         "size":  67920172,
-        "url":  "/DrawMapWeb2/data/maine/Biddeford_2ft_Contours_Simplified_3ft_Integer.shp"
+        "url":  "/DrawMapWeb2/data/maine/Biddeford_2ft_Contours.shp"
     },
     {
-        "name":  "Biddeford_2ft_Contours_Simplified_3ft_Integer.shx",
+        "name":  "Biddeford_2ft_Contours.shx",
         "kind":  "file",
         "size":  2335044,
-        "url":  "/DrawMapWeb2/data/maine/Biddeford_2ft_Contours_Simplified_3ft_Integer.shx"
+        "url":  "/DrawMapWeb2/data/maine/Biddeford_2ft_Contours.shx"
     },
     {
         "name":  "Building_Footprints.dbf",

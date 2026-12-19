@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=60';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=60';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=60';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=60';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=61';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=61';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=61';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=61';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -60,6 +60,8 @@ const HELP_TEXT =
   'The speech bubble after the layer\'s check box in the legend does the same (gold: on; white with a red slash: off).\n' +
   '  Show > Lat-Lon: then tap a spot on the map; its latitude and longitude are copied (to paste into Find > Lat-Lon or Google Maps).  ' +
   'It stays on for the next tap; choose it again to stop.\n' +
+  '  Show > Elevation (only with a contour layer): then tap a spot; its height, read from the contours around it, shows at the top of the map.  ' +
+  'It stays on for the next tap; choose it again to stop.\n' +
   '  Show > Google Map: opens Google Maps at the center of the map, at about the same scale.\n' +
   '  Show > Street View: tap a street, and Google Street View opens at that spot (the nearest street photo).  If the browser holds the new tab back (Safari on the iPhone can), an Open Street View button shows under the prompt: tap it.  It stays on for the next tap; choose it again to stop.\n' +
   '  Show > Area by polygon: tap the corners of an area; it is shaded and its perimeter and area are shown in feet, square feet, acres and square miles.  ' +
@@ -98,7 +100,7 @@ const ui = {
   measureLive: $('measureLive'),
   route: $('btnRoute'), multiStop: $('btnMultiStop'), routeBox: $('routeBox'), routeText: $('routeText'), routeClear: $('routeClear'),
   routeExport: $('routeExport'), driveTime: $('btnDriveTime'), rings: $('btnRings'),
-  area: $('btnArea'), latLon: $('btnLatLon'), copyLatLon: $('btnCopyLatLon'), google: $('btnGoogle'), streetView: $('btnStreetView'),
+  area: $('btnArea'), latLon: $('btnLatLon'), copyLatLon: $('btnCopyLatLon'), elevation: $('btnElevation'), google: $('btnGoogle'), streetView: $('btnStreetView'),
   pans: [...document.querySelectorAll('[data-pan]')],
   prompt: $('prompt'), measureBox: $('measureBox'), start: $('startPanel'),
   status: $('statusText'), progress: $('progress'), coords: $('coordText'),
@@ -106,7 +108,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=60', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=61', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -176,6 +178,7 @@ let lastLatText = '', lastLonText = '';
 let copyMode = false;                 // Copy Lat Lon: the next tap on the map copies its latitude and longitude.
 let streetViewMode = false;           // Show > Street View: a tap on a street opens Google Street View there.
 let streetViewBusy = false;
+let elevMode = false;                 // Show > Elevation: a click on the map gives the height there.
 const COPY_PROMPT = 'Lat-Lon: tap a spot on the map to copy its latitude and longitude.  Choose Show > Lat-Lon again to stop.';
 let dragMode = false;
 let lookups = [];                                         // Find items: [{layerIndex, label, fields, search, built, lastText}].
@@ -463,6 +466,7 @@ function setZoom(z) {
   ui.zoomIn.disabled = !(loaded && zoomFactor < MAX_ZOOM);
   ui.zoomOut.disabled = !(loaded && zoomFactor > MIN_ZOOM);
   for (const b of [ui.full, ui.zoomWindow, ui.drag, ui.id, ui.measure, ui.area, ui.latLon, ui.copyLatLon, ui.bookmarks, ui.markups, ui.google, ui.streetView, ...ui.pans]) b.disabled = !loaded;
+  ui.elevation.disabled = !loaded || profileLayer() < 0;        // Elevation needs a contour layer.
   for (const b of [ui.route, ui.multiStop, ui.driveTime, ui.rings]) b.disabled = !(loaded && cfg && cfg.routing);
   $('btnLocate').hidden = !loaded;
   $('btnLocateMenu').disabled = !loaded;
@@ -1495,7 +1499,7 @@ function drawLegend(R) {
 // ======================================================================================
 // Modes: ID, Measure Dist, Window and Drag exclude each other.
 function setCursor() {
-  canvas.classList.toggle('cross', idMode || measureMode || zoomWindowMode || routeMode || copyMode || markupMode || driveMode || streetViewMode);
+  canvas.classList.toggle('cross', idMode || measureMode || zoomWindowMode || routeMode || copyMode || markupMode || driveMode || streetViewMode || elevMode);
   canvas.classList.toggle('grab', dragMode || rotateMode);
 }
 
@@ -1794,7 +1798,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=60', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=61', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2703,6 +2707,7 @@ canvas.addEventListener('pointerup', (e) => {
     else if (routeMode) routeClick(p);
     else if (driveMode) driveClick(p);
     else if (copyMode) copyLatLonAt(p);
+    else if (elevMode) elevationTap(p);
     else if (streetViewMode) streetViewTap(p);
     else if (markupMode) markupClick(p);
     else if (idMode) { if (!idBusy) identify(p); }
@@ -2770,6 +2775,7 @@ document.addEventListener('keydown', (e) => {
   else if (rotateMode) setRotateMode(false);
   else if (idMode) setIdMode(false);
   else if (copyMode) setCopyMode(false);
+  else if (elevMode) setElevMode(false);
   else if (streetViewMode) setStreetViewMode(false);
   else if (markupMode) setMarkupMode(false);
   else if (measureMode) setMeasureMode(false);
@@ -2834,6 +2840,7 @@ function endOtherTools(keep) {
   if (driveMode && keep !== (driveBeyond ? ui.rings : ui.driveTime)) setDriveMode(false);
   if (copyMode && keep !== ui.copyLatLon) setCopyMode(false);
   if (streetViewMode && keep !== ui.streetView) setStreetViewMode(false);
+  if (elevMode && keep !== ui.elevation) setElevMode(false);
   if (markupMode && keep !== ui.markups) setMarkupMode(false);
   if (rotateMode && keep !== ui.rotate) setRotateMode(false);
 }
@@ -4046,10 +4053,12 @@ function streetViewUrl(lat, lon) {
 }
 let streetViewPending = null;          // Blocked: {url, text} for the Open Street View button, or null.
 function setStreetViewMode(on) {
+  if (on) endOtherTools(ui.streetView);  // First: ending a tool clears the prompt.
   streetViewMode = on;
   setStreetViewPending(null);
   ui.streetView.setAttribute('aria-pressed', String(on));
-  showPrompt(on ? STREET_VIEW_PROMPT : '');
+  if (on) showPrompt(STREET_VIEW_PROMPT);
+  else if (ui.prompt.textContent.startsWith('Street View:')) showPrompt('');   // Not the next tool's prompt.
   setCursor();
 }
 /** Open Street View in a new tab (or the Google Maps app); false when the browser blocked it. */
@@ -4107,7 +4116,52 @@ ui.streetViewOpen.onclick = () => {
   if (openStreetView(p.url)) setStatus(`Street View opened at  ${p.text}`);
   else showMessage('Street View', `This browser does not allow DrawMap to open a new tab.  Allow pop-ups for this site in the browser's settings, or open Google Maps at  ${p.text}`);
 };
-ui.streetView.onclick = () => { closeToolsMenu(); if (data) setStreetViewMode(!streetViewMode); };document.addEventListener('pointerdown', (e) => {
+ui.streetView.onclick = () => { closeToolsMenu(); if (data) setStreetViewMode(!streetViewMode); };
+
+// ---- Show > Elevation (as DrawMap Web): each tap shows the height there, in the prompt ----
+// The height is read from the contour layer (profileLayer), whether or not it is drawn: worker.js, pointHeight.
+const ELEV_PROMPT = 'Elevation: tap a spot on the map to see its height, read from the contours around it.  Choose Show > Elevation again to stop.';
+let elevBusy = false;
+const fmt1 = (x) => x.toLocaleString(undefined, { maximumFractionDigits: 1 });
+/** A pointHeight reply as text: "about 41.3 ft  (between the 40 and 42 ft contours)". */
+function heightText(r) {
+  if (r.found === 'on') return `${fmt1(r.elev)} ft  (on the ${fmt1(r.elev)} ft contour)`;
+  if (r.found === 'between') return `about ${r.elev.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ft  (between the ${fmt1(r.lo)} and ${fmt1(r.hi)} ft contours)`;
+  if (r.found === 'one') return `near ${fmt1(r.elev)} ft  (only the ${fmt1(r.elev)} ft contour is around it: a hilltop, a hollow or level ground)`;
+  return 'not known  (the contours do not surround this spot)';
+}
+function setElevMode(on) {
+  if (on) endOtherTools(ui.elevation);   // First: ending a tool clears the prompt.
+  elevMode = on;
+  ui.elevation.setAttribute('aria-pressed', String(on));
+  if (on) showPrompt(ELEV_PROMPT);
+  else if (ui.prompt.textContent.startsWith('Elevation:')) showPrompt('');   // Not the next tool's prompt.
+  setCursor();
+}
+async function elevationTap(p) {
+  const k = profileLayer();
+  if (elevBusy || k < 0 || mapScale <= 0) return;
+  const ll = screenToLatLon(p);
+  elevBusy = true;
+  let r;
+  try {
+    r = await request('pointHeight', { k, lat: ll.lat, lon: ll.lon });
+  } catch (err) {
+    showMessage('Elevation', err.message);
+    return;
+  } finally {
+    elevBusy = false;
+  }
+  if (!elevMode) return;                // Ended meanwhile.
+  goTo = { lat: ll.lat, lon: ll.lon };
+  invalidate();
+  const text = heightText(r);
+  showPrompt(`Elevation:  ${text}.  Tap another spot, or choose Show > Elevation again to stop.`);
+  setStatus(`Elevation  ${text}`);
+}
+ui.elevation.onclick = () => { closeToolsMenu(); if (data) setElevMode(!elevMode); };
+
+document.addEventListener('pointerdown', (e) => {
   if (e.target.closest('#toolsWrap')) return;
   if (!ui.toolsMenu.hidden) closeToolsMenu();
   if (!ui.bmMenu.hidden) closeBookmarkMenu();
@@ -4440,7 +4494,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=60');
+    const m = await import('./testhooks.js?v=61');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

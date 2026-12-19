@@ -111,10 +111,13 @@ NAD_1983_StatePlane_Maine_West_FIPS_1802_Feet) are drawn; the projection is read
 This site has no map data of its own. `?data=maine` reads the files published with the DrawMapWeb2
 page (`DrawMapWeb2/data/maine/`; this site's `data/maine/files.json`, written by
 `tools\make-manifest.ps1`, lists them with their addresses there), so both sites always show the
-same data: update the data there only, then run `tools\make-manifest.ps1` here. The phone downloads the .shp and .shx files (about 140 MB for Maine: half of it is the Biddeford contours), so
-Wi-Fi is better than a cellular connection. Records (.dbf) are read only a piece at a time. The
+same data: update the data there only, then run `tools\make-manifest.ps1` here. The phone downloads the .shp files (about 140 MB for Maine: half of it is the Biddeford contours), so
+Wi-Fi is better than a cellular connection. The .shx files are not used.
+ID and MapTips read only the one record they need from the .dbf file, but the first Find Street,
+Find Intersection or Find Address reads the whole .dbf file of its layer (about 73 MB for the roads,
+23 MB for the intersections). The
 street names for the labels come from a small names file, `ME_E911ROADS.labels` (about 0.8 MB),
-written by the Windows DrawMap, so the 70 MB roads .dbf file is not downloaded.
+written by the Windows DrawMap, so the roads .dbf file is not downloaded to draw the labels.
 
 The one file kept here is `data/maine/DrawMap_LinesAndPoints.txt`: it wins over the DrawMapWeb2 copy,
 so the phone's settings can differ from the web page's. Like that copy it has a commented-out stub

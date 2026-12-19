@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=61';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=61';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=61';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=61';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=62';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=62';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=62';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=62';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -58,10 +58,10 @@ const HELP_TEXT =
   '  Show > MapTips (only when a layer has them): with no tool on, tap a road or a point and a small box shows a few of its fields, for example the street name.  ' +
   'It goes at the next touch.  MapTips lists those layers: tap one to turn its MapTips off or on, or All On, All Off.  ' +
   'The speech bubble after the layer\'s check box in the legend does the same (gold: on; white with a red slash: off).\n' +
-  '  Show > Lat-Lon: then tap a spot on the map; its latitude and longitude are copied (to paste into Find > Lat-Lon or Google Maps).  ' +
-  'It stays on for the next tap; choose it again to stop.\n' +
+  '  Show > Lat-Lon: then tap a spot on the map; its latitude and longitude show at the top of the map and are copied (to paste into Find > Lat-Lon or Google Maps).  ' +
+  'It stays on for the next tap; Cancel in that box ends it.\n' +
   '  Show > Elevation (only with a contour layer): then tap a spot; its height, read from the contours around it, shows at the top of the map.  ' +
-  'It stays on for the next tap; choose it again to stop.\n' +
+  'It stays on for the next tap; Cancel in that box ends it.\n' +
   '  Show > Google Map: opens Google Maps at the center of the map, at about the same scale.\n' +
   '  Show > Street View: tap a street, and Google Street View opens at that spot (the nearest street photo).  If the browser holds the new tab back (Safari on the iPhone can), an Open Street View button shows under the prompt: tap it.  It stays on for the next tap; choose it again to stop.\n' +
   '  Show > Area by polygon: tap the corners of an area; it is shaded and its perimeter and area are shown in feet, square feet, acres and square miles.  ' +
@@ -108,7 +108,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=61', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=62', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -179,7 +179,7 @@ let copyMode = false;                 // Copy Lat Lon: the next tap on the map c
 let streetViewMode = false;           // Show > Street View: a tap on a street opens Google Street View there.
 let streetViewBusy = false;
 let elevMode = false;                 // Show > Elevation: a click on the map gives the height there.
-const COPY_PROMPT = 'Lat-Lon: tap a spot on the map to copy its latitude and longitude.  Choose Show > Lat-Lon again to stop.';
+const COPY_PROMPT = 'Lat-Lon: tap a spot on the map to copy its latitude and longitude.  Cancel ends Lat-Lon.';
 let dragMode = false;
 let lookups = [];                                         // Find items: [{layerIndex, label, fields, search, built, lastText}].
 // Route tool: the road network is loaded by its own worker (routeworker.js) the first time Route
@@ -1518,8 +1518,17 @@ function setDragMode(on) {
   showPrompt(on ? DRAG_PROMPT : '');
 }
 
-function showPrompt(text) {
+/** The box at the top of the map; with onCancel (Lat-Lon, Elevation) it has a Cancel button in its lower right corner. */
+function showPrompt(text, onCancel) {
   ui.prompt.textContent = text;
+  if (text && onCancel) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'promptCancel';
+    b.textContent = 'Cancel';
+    b.onclick = onCancel;
+    ui.prompt.append(b);
+  }
   ui.prompt.hidden = text.length === 0;
   if (rotation) invalidate();           // The turned map's north arrow sits below the prompt.
 }
@@ -1688,7 +1697,7 @@ function setCopyMode(on) {
   if (on && driveMode) setDriveMode(false);
   copyMode = on;
   ui.copyLatLon.setAttribute('aria-pressed', String(on));
-  showPrompt(on ? COPY_PROMPT : '');
+  showPrompt(on ? COPY_PROMPT : '', () => setCopyMode(false));
   setCursor();
 }
 
@@ -1702,8 +1711,12 @@ function copyLatLonAt(p) {
   const ll = screenToLatLon(p), text = latLonText(ll.lat, ll.lon);
   goTo = { lat: ll.lat, lon: ll.lon };
   invalidate();
-  const done = () => setStatus(`Copied:  ${text}`);
-  const failed = () => showMessage('Lat-Lon', `This browser did not allow copying.  The point is ${text}`);
+  const show = (note) => { if (copyMode) showPrompt(`Lat-Lon:  ${text}  (${note}).  Tap another spot, or Cancel.`, () => setCopyMode(false)); };   // In the box at the top, as Elevation.
+  const done = () => show('copied');
+  const failed = () => {
+    show('not copied');
+    showMessage('Lat-Lon', `This browser did not allow copying.  The point is ${text}`);
+  };
   const oldWay = () => (copyTextOldWay(text) ? done() : failed());   // For browsers that refuse the clipboard API.
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, oldWay);
   else oldWay();
@@ -1798,7 +1811,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=61', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=62', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -4120,7 +4133,7 @@ ui.streetView.onclick = () => { closeToolsMenu(); if (data) setStreetViewMode(!s
 
 // ---- Show > Elevation (as DrawMap Web): each tap shows the height there, in the prompt ----
 // The height is read from the contour layer (profileLayer), whether or not it is drawn: worker.js, pointHeight.
-const ELEV_PROMPT = 'Elevation: tap a spot on the map to see its height, read from the contours around it.  Choose Show > Elevation again to stop.';
+const ELEV_PROMPT = 'Elevation: tap a spot on the map to see its height, read from the contours around it.  Cancel ends Elevation.';
 let elevBusy = false;
 const fmt1 = (x) => x.toLocaleString(undefined, { maximumFractionDigits: 1 });
 /** A pointHeight reply as text: "about 41.3 ft  (between the 40 and 42 ft contours)". */
@@ -4134,7 +4147,7 @@ function setElevMode(on) {
   if (on) endOtherTools(ui.elevation);   // First: ending a tool clears the prompt.
   elevMode = on;
   ui.elevation.setAttribute('aria-pressed', String(on));
-  if (on) showPrompt(ELEV_PROMPT);
+  if (on) showPrompt(ELEV_PROMPT, () => setElevMode(false));
   else if (ui.prompt.textContent.startsWith('Elevation:')) showPrompt('');   // Not the next tool's prompt.
   setCursor();
 }
@@ -4156,7 +4169,7 @@ async function elevationTap(p) {
   goTo = { lat: ll.lat, lon: ll.lon };
   invalidate();
   const text = heightText(r);
-  showPrompt(`Elevation:  ${text}.  Tap another spot, or choose Show > Elevation again to stop.`);
+  showPrompt(`Elevation:  ${text}.  Tap another spot, or Cancel.`, () => setElevMode(false));
   setStatus(`Elevation  ${text}`);
 }
 ui.elevation.onclick = () => { closeToolsMenu(); if (data) setElevMode(!elevMode); };
@@ -4494,7 +4507,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=61');
+    const m = await import('./testhooks.js?v=62');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

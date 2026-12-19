@@ -216,6 +216,12 @@ body {
 .dropMenu { min-width: 240px; max-width: calc(100vw - 16px); }
 #bmName, #cfgSelect { font-size: 16px; padding: 8px; }
 #prompt { left: 8px; right: 90px; transform: none; white-space: normal; font-size: 14px; }
+/* Cancel of Lat-Lon and Elevation: the box's lower right corner (the rest of the box lets taps through to the map). */
+.promptCancel {
+  display: block; margin: 6px 0 2px auto; pointer-events: auto;
+  font: inherit; font-size: 16px; min-height: 40px; padding: 6px 18px;
+  background: #fff; color: #222; border: 1px solid #767676; border-radius: 6px;
+}
 #measureDone {
   position: absolute; top: 8px; right: 8px; z-index: 5;
   font: inherit; font-size: 16px; font-weight: 600; min-height: 44px; padding: 8px 18px;

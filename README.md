@@ -85,7 +85,7 @@ whose value is in its ranges, as in the DrawMap web page.
 
 MapTips (`LAYERn_MAPTIP`): on a computer the box with a feature's fields shows when the mouse rests
 on it; the phone has no mouse, so a tap shows it. With no tool on (Drag is a tool here), tap a road or a
-point of a layer with MapTips: a small box above it shows the fields, for example `MAIN ST`. A finger is not as
+point of a layer with MapTips: a small box above it shows the fields, for example `MAIN ST`. Its text is small (72% of the other text), so the box covers little of the map. A finger is not as
 exact as a mouse, so a tap reaches at least 4 mm on the screen (or 10 feet on the ground, if that is farther). It goes at
 the next touch or when the map moves; a double-tap still zooms in. **Tools ▾ → MapTips** (there only
 when a layer has `LAYERn_MAPTIP`) lists those layers with a check mark for each one that is on, and
@@ -100,7 +100,7 @@ The phone has no keyboard, so it has no keyboard shortcuts and no **Shortcuts…
 The computer versions (DrawMapPC2 and DrawMap Web) have both: see
 [Keyboard shortcuts](https://github.com/geomaticsLLC/DrawMapWeb2#keyboard-shortcuts) in the DrawMap README.
 
-Bookmarks, markups, the layers turned off in the legend and the last map view are kept in the phone's
+Bookmarks, markups, the layers turned off or folded in the legend and the last map view are kept in the phone's
 browser, one set per data set. The map opens where you left it. They are not shared with the
 computer version or with other phones.
 

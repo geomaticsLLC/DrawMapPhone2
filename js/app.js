@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=65';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=65';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=65';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=65';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=66';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=66';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=66';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=66';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -87,8 +87,10 @@ const HELP_TEXT =
   'Choosing a tool turns the other tools off; zooming, moving the map, Prev and Next do not.';
 
 const $ = (id) => document.getElementById(id);
-// The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it), shown at the end of the help.
+// The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
+// When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
+const PUBLISHED = '20261220:08';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -108,7 +110,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=65', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=66', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1855,7 +1857,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=65', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=66', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2883,7 +2885,7 @@ ui.routeExport.onclick = exportRouteToGoogle;
 ui.measureDone.onclick = () => { if (markupMode) { markupFinishLine(); return; } if (measureMode) finishMeasurement(); if (routeMode) finishRoute(); };
 ui.measureEnd.onclick = () => { if (measureMode) setMeasureMode(false); if (routeMode) setRouteMode(false); if (driveMode) setDriveMode(false); };
 ui.routeClear.onclick = () => { clearRoute(); clearDriveArea(); };
-$('btnHelp').onclick = () => { closeToolsMenu(); showMessage('How to use DrawMap Phone', HELP_TEXT + `\n\nDrawMap Phone version ${APP_VERSION}`); };
+$('btnHelp').onclick = () => { closeToolsMenu(); showMessage('How to use DrawMap Phone', HELP_TEXT + `\n\nDrawMap Phone version ${PUBLISHED}`); };
 
 // Choosing a tool (Window, Drag, or a tool in the Tools list) ends the other tools; its own tap
 // (handled first) turned it on or off.  Zoom, pan, Prev, Next, Show my location, Follow my location, Launch Google Map,
@@ -4560,7 +4562,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=65');
+    const m = await import('./testhooks.js?v=66');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
@@ -4611,18 +4613,20 @@ async function checkForNewVersion() {
   try {
     const r = await fetch(new URL('index.html', location.href), { cache: 'no-store' });
     if (!r.ok) return;
-    const m = /js\/app\.js\?v=(\d+)/.exec(await r.text());
-    if (m && Number(m[1]) > mine) showVersionNotice(m[1]);
+    const page = await r.text();
+    const m = /js\/app\.js\?v=(\d+)/.exec(page);
+    const date = /name="published" content="([^"]+)"/.exec(page);   // Its publish date, for the bar.
+    if (m && Number(m[1]) > mine) showVersionNotice(date ? date[1] : '');
   } catch { /* Offline or blocked: try again later. */ }
 }
 
-function showVersionNotice(v) {
+function showVersionNotice(date) {
   versionNoticeShown = true;
   const bar = document.createElement('div');
   bar.id = 'versionNotice';
   bar.setAttribute('role', 'status');
   const text = document.createElement('span');
-  text.textContent = `A new version of DrawMap (v${v}) is ready.`;
+  text.textContent = `A new version of DrawMap${date ? ` (${date})` : ''} is ready.`;
   const reload = document.createElement('button');
   reload.type = 'button';
   reload.textContent = 'Reload';

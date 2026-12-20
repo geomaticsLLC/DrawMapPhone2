@@ -46,9 +46,9 @@ All the rules are in the [DrawMap README](https://github.com/geomaticsLLC/DrawMa
 | Hide the legend | Tap **LEGEND** (the title row, with its small arrow): the legend folds away to that row. Tap it again to open it. The phone remembers it. |
 | Shorten the legend | Tap the small arrow left of a layer's name: its list of colors is hidden and only the name shows, while the layer stays on the map. Tap it again to show the list. The phone remembers it. |
 | Layers shown only when zoomed in | A layer with `LAYERn_MAX_SCALE` (or `_MIN_SCALE`) in the CFG is drawn only at those scales; outside them its name in the legend is gray, and ID and MapTips skip it. See the DrawMapWeb2 README. |
-| Get a new version | When a new version is published, a yellow bar at the top says **A new version of DrawMap (vN) is ready**: tap **Reload** to load it, or **Later**. |
-| See which version you have | **Tools ▾** → **How to use DrawMap Phone**: the last line gives the number, for example `45`. If it is lower than the latest release, reload the page. (The computer versions show theirs with the `V` key.) |
-| Help | **Tools ▾** → **How to use DrawMap Phone** (the last entry in the list). Its last line gives the version number. |
+| Get a new version | When a new version is published, a yellow bar at the top says **A new version of DrawMap (YYYYMMDD:HH) is ready**: tap **Reload** to load it, or **Later**. |
+| See which version you have | **Tools ▾** → **How to use DrawMap Phone**: the last line gives the date and hour it was published (`YYYYMMDD:HH`), for example `20261220:08`. If it is earlier than the latest release, reload the page. (The computer versions show theirs with the `V` key.) |
+| Help | **Tools ▾** → **How to use DrawMap Phone** (the last entry in the list). Its last line gives the version. |
 
 - Find Street (on the **Tools** menu): type a street name, or part of one, and tap **Find**. One match zooms straight to it; several are listed, and a tap on a row zooms there. The
   street is highlighted in yellow until the next Find.
@@ -141,5 +141,5 @@ Then open http://localhost:8768/?data=maine. The test server serves the sample d
 `..\DrawMapWeb2\data` at `/DrawMapWeb2/data/`, as GitHub Pages does. In Edge or Chrome, press F12 and turn
 on the device toolbar (Ctrl+Shift+M) to see a phone-sized screen.
 
-After changing a .js or .css file, run `tools\set-version.ps1 <n>` with a new number so phones load the
-new files instead of the old ones. The page shows that number at the end of the help.
+After changing a .js or .css file, run `tools\set-version.ps1` so phones load the new files instead
+of the old ones. It also writes the date and hour of publishing, which the page shows at the end of the help.

@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=63';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=63';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=63';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=63';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=64';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=64';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=64';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=64';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -108,7 +108,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=63', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=64', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -210,11 +210,15 @@ let lastViewSaved = '', lastViewTimer = 0;
 let layerVisible = [];                // One per layer, LAYER1 first.
 let legendRows = [];                  // Per layer, LAYER1 first: its legend rows on the canvas {x, y, w, h} (null: not shown; for clicks).
 let legendFolded = (() => { try { return localStorage.getItem('drawmap.legendFolded') === '1'; } catch { return false; } })();   // Hide the legend: only its title row shows.
+let legendFoldRects = [];              // Per layer: where its fold arrow is pressed {x, y, w, h}, or null (see foldLegendLayer).
+let foldedLayers = {};                 // Layers folded to their name in the legend: {shape file name: true}.
+let foldedKey = '';                    // localStorage key of the open data folder's folded layers.
 let legendTitleRect = null;            // The legend's title row {x, y, w, h}: a click folds or opens the legend.
 let legendClick = -1;                 // Legend row the finger (or mouse) went down on, or -1.
 let layerOrder = null;          // Drawing order, bottom first: cfg.drawOrder, or as dragged in the legend.
 let layerOrderKey = '';         // localStorage key of the open data folder's layer order.
 let legendDrag = null;          // While a legend row is held: { k, y0, active, slot }.
+let foldClick = -1;                   // Legend fold arrow (a layer's) the finger went down on, or -1.
 let tipClick = -1;                    // Legend MapTip bubble the finger went down on, or -1.
 let highlight = null, highlightTimer = 0;
 let dragging = false, dragStart = { x: 0, y: 0 }, dragOffset = { x: 0, y: 0 }, dragMoved = false, lastDragMoved = false;
@@ -309,6 +313,8 @@ async function openFolder(folder) {
   markupKey = 'drawmap.markups:' + folder.name;
   markupCache = null;
   layersKey = 'drawmap.layers:' + folder.name;
+  foldedKey = 'drawmap.legendLayers:' + folder.name;
+  foldedLayers = readFoldedLayers();
   layerOrderKey = 'drawmap.layerOrder:' + folder.name;
   layerOrder = null;
   mapTipsKey = 'drawmap.maptips:' + folder.name;
@@ -1366,6 +1372,36 @@ function onLegendTitle(p) {
   return !!r && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
 }
 
+/** The folded layers of this data folder: {shape file name: true}. */
+function readFoldedLayers() {
+  try {
+    const s = JSON.parse(localStorage.getItem(foldedKey) || '{}');
+    return s && typeof s === 'object' && !Array.isArray(s) ? s : {};
+  } catch {
+    return {};                          // Every list open.
+  }
+}
+
+/** Whether only the name of layer k shows in the legend. */
+function isLegendLayerFolded(k) {
+  return foldedLayers[layerKey(cfg.layers[k])] === true;
+}
+
+/** Fold layer k's legend list to its name, or open it again (the layer stays on the map); remembered in this browser. */
+function foldLegendLayer(k, folded) {
+  const key = layerKey(cfg.layers[k]);
+  if (folded) foldedLayers[key] = true; else delete foldedLayers[key];
+  try { localStorage.setItem(foldedKey, JSON.stringify(foldedLayers)); } catch { /* Not saved: it still works now. */ }
+  hideMapTip();
+  setStatus(`${layerTitle(k)} ${folded ? 'folded in the legend; it is still on the map.' : 'opened in the legend.'}`);
+  invalidate();
+}
+
+/** The layer whose legend fold arrow is at canvas position p, or -1. */
+function legendFoldAt(p) {
+  return legendFoldRects.findIndex((r) => r && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h);
+}
+
 /** Fold the legend away to its title row, or open it again; remembered in this browser. */
 function setLegendFolded(folded) {
   legendFolded = folded;
@@ -1382,6 +1418,7 @@ function drawLegend(R) {
   legendRows = cfg ? cfg.layers.map(() => null) : [];
   legendTitleRect = null;
   legendTipRects = cfg ? cfg.layers.map(() => null) : [];
+  legendFoldRects = cfg ? cfg.layers.map(() => null) : [];
   if (!cfg || !data) return 0;
   const pxPerMm = 96 * dpr / 25.4;
   const margin = 4 * pxPerMm, pad = 4 * dpr, gap = 6 * dpr;
@@ -1403,6 +1440,8 @@ function drawLegend(R) {
     if (!lc.colorField) return [row];
     const list = [{ ...row, label: `${row.label} (${lc.colorField})`, hasSymbol: false, h: textH * LEGEND_ROW_SCALE + 2 * dpr }];
     if (!isLayerVisible(k)) return list;           // An unchecked layer's symbol list is collapsed.
+    list[0].canFold = true;                        // The arrow beside its name folds the list; the layer stays on the map.
+    if (isLegendLayerFolded(k)) return list;
     for (const g of lc.colorRanges) {
       list.push({ ...row, first: false, label: g.label, ...(row.polygon ? { fill: cssColor(g.color, lc.fillOpacity) } : { color: cssColor(g.color) }),
         ...(g.sizeMm > 0 ? { lineW: Math.max(1, g.sizeMm * 96 * dpr / 25.4) } : {}) });
@@ -1451,6 +1490,11 @@ function drawLegend(R) {
           hit: { x: x0 + pad + checkW + gap * 0.2, y, w: checkW + gap * 1.6, h: r.h } };   // Taps: the gaps beside it and the row's height.
         legendTipRects[r.k] = t;
         drawMapTipToggle(t.x, t.y, t.w, isMapTipOn(r.k), visible);
+      }
+      if (r.canFold) {                                       // The fold arrow, just left of the name.
+        const ax = x0 + sx + sampleW - arrowW;
+        drawFoldArrow(ax, cy, arrowW, isLegendLayerFolded(r.k));
+        legendFoldRects[r.k] = { x: x0 + sx, y, w: sampleW + gap, h: r.h };   // Taps: all the room left of the name.
       }
     } else {
       legendRows[r.k].h += r.h;                             // A click on a range's row is a click on its layer.
@@ -1811,7 +1855,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=63', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=64', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2611,7 +2655,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const sp = eventPos(e), p = toFrame(sp);
   touches.set(e.pointerId, sp);
   try { canvas.setPointerCapture(e.pointerId); } catch { /* Not capturable. */ }
-  if (touches.size === 2) { legendClick = -1; tipClick = -1; legendDrag = null; hideMapTip(); startPinch(); return; }
+  if (touches.size === 2) { legendClick = -1; tipClick = -1; foldClick = -1; legendDrag = null; hideMapTip(); startPinch(); return; }
   if (touches.size > 2 || pinch || pinchEnded || e.button !== 0) return;
   lastDragMoved = false;
   // A tap on a legend row turns its layer off or on (whatever tool is active).
@@ -2619,6 +2663,8 @@ canvas.addEventListener('pointerdown', (e) => {
   hideMapTip();
   tipClick = legendTipAt(sp);           // The MapTip bubble in a legend row: that layer's MapTips on or off.
   if (tipClick >= 0) return;
+  foldClick = legendFoldAt(sp);         // The arrow beside a layer's name: hide or show its list.
+  if (foldClick >= 0) return;
   legendClick = legendRowAt(sp);
   if (legendClick >= 0) { legendPress(legendClick, sp); return; }   // On lifting: a tap turns it off or on, a drag moves it.
   if (onNorthArrow(sp)) { arrowTap = true; return; }   // A tap on the north arrow puts north back up.
@@ -2680,7 +2726,7 @@ function pointerEnd(e, cancelled) {
 }
 
 canvas.addEventListener('pointerup', (e) => {
-  if (pointerEnd(e, false) || !data) { legendClick = -1; tipClick = -1; legendDrag = null; arrowTap = false; return; }
+  if (pointerEnd(e, false) || !data) { legendClick = -1; tipClick = -1; foldClick = -1; legendDrag = null; arrowTap = false; return; }
   if (rotating) { endRotateDrag(); return; }
   const sp = eventPos(e), p = toFrame(sp);
   if (arrowTap) {                        // Lifted on the north arrow: north back up.
@@ -2697,6 +2743,12 @@ canvas.addEventListener('pointerup', (e) => {
     const row = tipClick;
     tipClick = -1;
     if (e.button === 0 && legendTipAt(sp) === row) setMapTip(row, !isMapTipOn(row));
+    return;
+  }
+  if (foldClick >= 0) {                 // Lifted on the same fold arrow: hide or show that layer's list.
+    const row = foldClick;
+    foldClick = -1;
+    if (e.button === 0 && legendFoldAt(sp) === row) foldLegendLayer(row, !isLegendLayerFolded(row));
     return;
   }
   if (legendClick >= 0) {                // Lifted on the same legend row: a tap on it.
@@ -2737,7 +2789,7 @@ canvas.addEventListener('pointerup', (e) => {
     finishRoute();                      // Right-click finishes the route, as Done.
   }
 });
-canvas.addEventListener('pointercancel', (e) => { legendClick = -1; tipClick = -1; if (legendDrag) { legendDrag = null; canvas.classList.remove('move'); invalidate(); } arrowTap = false; endRotateDrag(); pointerEnd(e, true); });
+canvas.addEventListener('pointercancel', (e) => { legendClick = -1; tipClick = -1; foldClick = -1; if (legendDrag) { legendDrag = null; canvas.classList.remove('move'); invalidate(); } arrowTap = false; endRotateDrag(); pointerEnd(e, true); });
 canvas.addEventListener('lostpointercapture', () => { endDrag(); endRotateDrag(); });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 // Distance, Area: the rubber-band line goes when the mouse leaves the map.
@@ -4507,7 +4559,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=63');
+    const m = await import('./testhooks.js?v=64');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

@@ -26,7 +26,7 @@ All the rules are in the [DrawMap README](https://github.com/geomaticsLLC/DrawMa
 | Move the map | Drag it with one finger. |
 | Zoom | Pinch with two fingers, double-tap to zoom in, or use **+** and **−**. |
 | Show the whole map | **Full** |
-| Read the map scale | The scale box at the lower right, for example `1" = 5,530 ft`: ground feet to one inch of screen, the number `LAYERn_MAX_SCALE` and `_MIN_SCALE` use. |
+| Read the map scale | The scale box at the lower right, for example `1" = 4,990 ft`, or `1" = 2.5 mi` above 5,280 ft: the ground distance to one inch of screen. `LAYERn_MAX_SCALE` and `_MIN_SCALE` use the same scale, always in feet (miles × 5,280). |
 | Zoom to an area | **Window**, then drag a box over the area. Window stays on for the next box; tap **Window** again to stop. |
 | Go back to the last view | **◀ Prev** (and **Next ▶**). |
 | Show where you are | **Tools ▾** → **Show my location**, or the round button with the target symbol at the lower right (above the scale box): the map centers on your location with a blue dot, zooming in to street level if the map is zoomed far out. The pale circle around the dot shows how accurate the location is. The browser asks once whether the page may use your location; the location stays on the phone. If you are outside the map's area, the map is not moved. Tap the button again to update. |

@@ -1,8 +1,8 @@
-# DrawMap Phone
+# DrawMapPhone2
 
 DrawMap for phones and tablets: https://geomaticsllc.github.io/DrawMapPhone2/?data=maine
 
-It is the [DrawMap web page](https://github.com/geomaticsLLC/DrawMapWeb2) made for touch screens. It draws the
+It is the [DrawMapWeb2 web page](https://github.com/geomaticsLLC/DrawMapWeb2) made for touch screens. It draws the
 same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill colors, Find, Find Route).
 The point symbols (`LAYERn_SYMBOL_TYPE`) are `DOT`, `SQUARE`, `TRIANGLE`, `DIAMOND`, `CROSS` and `STAR`.
 
@@ -17,7 +17,7 @@ LAYER1_COLOR_FIELD=ELEV
 LAYER1_COLOR_RANGES=0-100:BLUE, 100-500:GREEN, 500+:RED
 ```
 
-All the rules are in the [DrawMap README](https://github.com/geomaticsLLC/DrawMapWeb2#colors-by-value-color_field).
+All the rules are in the [DrawMapWeb2 README](https://github.com/geomaticsLLC/DrawMapWeb2#colors-by-value-color_field).
 
 ## Using it
 
@@ -64,7 +64,7 @@ All the rules are in the [DrawMap README](https://github.com/geomaticsLLC/DrawMa
 - Copying a location from Google Maps: in the Google Maps app, touch and hold the spot. A pin
   drops and its latitude and longitude (for example `43.49260, -70.45340`) appear in the search
   box at the top; tap them in the panel below to copy them. On a computer, right-click the spot
-  instead and click the first line of the menu. Then in DrawMap Phone tap **Tools ▾** →
+  instead and click the first line of the menu. Then in DrawMapPhone2 tap **Tools ▾** →
   **Go to Lat Lon…**, paste into **Latitude** and tap **Go to**: the map centers on that spot at its
   current scale. (Google's **Share** link does not hold the location, so copy the numbers.)
 
@@ -77,11 +77,11 @@ Street names are shown along the roads, in black, when you zoom in to 500 feet t
 the screen or closer. To keep the map readable, labels go on the longest straight stretches, overlapping
 labels are left out, and a name is not repeated within about 3 inches. The layer settings are
 `LAYERn_LABEL_FIELDS` (for example `StreetName,Suffix`, joined with spaces) and
-`LAYERn_LABEL_SCALE` (feet to the inch: 500 for Maine, default 200), as in the DrawMap web page.
+`LAYERn_LABEL_SCALE` (feet to the inch: 500 for Maine, default 200), as in the DrawMapWeb2 web page.
 `LAYERn_LABEL_POSITION=ON_INDEX` puts contour numbers in the index contours instead, in the line's
 color with a gap in the line (`ON_LINE`: in every line; `ABOVE`: the default).
 `LAYERn_HIGHLIGHT` (for example `302+:ORANGE:Over 300 ft`) draws a see-through band under the lines
-whose value is in its ranges, as in the DrawMap web page.
+whose value is in its ranges, as in the DrawMapWeb2 web page.
 
 MapTips (`LAYERn_MAPTIP`): on a computer the box with a feature's fields shows when the mouse rests
 on it; the phone has no mouse, so a tap shows it. With no tool on (Drag is a tool here), tap a road or a
@@ -91,14 +91,14 @@ the next touch or when the map moves; a double-tap still zooms in. **Tools ▾ �
 when a layer has `LAYERn_MAPTIP`) lists those layers with a check mark for each one that is on, and
 **All On** and **All Off**; the speech bubble after the check box in the legend does the same (gold: on,
 white with a red slash: off). The choice is kept in the phone's browser, one set per data set. The
-settings are in the [DrawMap README](https://github.com/geomaticsLLC/DrawMapWeb2#maptips-maptip).
+settings are in the [DrawMapWeb2 README](https://github.com/geomaticsLLC/DrawMapWeb2#maptips-maptip).
 
 Find Route uses the road network file (`ME_E911ROADS.rgraph`, about 31 MB) built by the Windows DrawMap.
 It is downloaded the first time Find Route is chosen, not when the map opens.
 
 The phone has no keyboard, so it has no keyboard shortcuts and no **Shortcuts…** entry in its Tools list.
-The computer versions (DrawMapPC2 and DrawMap Web) have both: see
-[Keyboard shortcuts](https://github.com/geomaticsLLC/DrawMapWeb2#keyboard-shortcuts) in the DrawMap README.
+The computer versions (DrawMapPC2 and DrawMapWeb2) have both: see
+[Keyboard shortcuts](https://github.com/geomaticsLLC/DrawMapWeb2#keyboard-shortcuts) in the DrawMapWeb2 README.
 
 Bookmarks, markups, the layers turned off or folded in the legend and the last map view are kept in the phone's
 browser, one set per data set. The map opens where you left it. They are not shared with the
@@ -129,7 +129,7 @@ so it reads the `COUNT_GROUP` and `COUNT_SUM` stubs but does not use them. After
 run `tools\make-manifest.ps1` and publish.
 
 Phones cannot open folders. On a computer, **Open Folder…** on the start page opens your own folder of Shape files
-as in the DrawMap web page.
+as in the DrawMapWeb2 web page.
 
 ## Testing on this computer
 

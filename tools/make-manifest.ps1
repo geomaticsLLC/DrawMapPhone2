@@ -1,7 +1,7 @@
 # Writes files.json in each folder under data\ (the list of files the page may read there).
 # GitHub Pages cannot list a folder, so the page reads this list instead.
 # The map data itself is not copied here: every file of the same folder in the DrawMapWeb2 site
-# (DrawMapWeb2\data\<name>, published at /DrawMapWeb2/data/<name>/) is listed with its url there.
+# (PreviousVersions\DrawMapWeb2\data\<name> on this computer, published at /DrawMapWeb2/data/<name>/) is listed with its url there.
 # Files kept here (such as this site's own DrawMap_LinesAndPoints.txt) are listed as they are
 # and win over a DrawMapWeb2 file of the same name.
 # A Shape file read from there also has its hash (the first 16 characters of its SHA-256), by which js\worker.js knows whether
@@ -9,7 +9,7 @@
 # Run it after adding, removing or replacing files here or in DrawMapWeb2\data.
 param(
     [string]$Root = (Join-Path $PSScriptRoot '..\data'),
-    [string]$Shared = (Join-Path $PSScriptRoot '..\..\DrawMapWeb2\data')
+    [string]$Shared = (Join-Path $PSScriptRoot '..\..\PreviousVersions\DrawMapWeb2\data')
 )
 
 Get-ChildItem -LiteralPath $Root -Directory | ForEach-Object {

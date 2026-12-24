@@ -2,7 +2,7 @@
     {
         "name":  "DrawMap_LinesAndPoints.txt",
         "kind":  "file",
-        "size":  4580
+        "size":  6049
     },
     {
         "name":  "Biddeford_2ft_Contours.colors",
@@ -164,6 +164,80 @@
         "kind":  "file",
         "size":  484,
         "url":  "/DrawMapWeb2/data/maine/General_Zones.shx"
+    },
+    {
+        "name":  "Maine_Conserved_Lands.colors",
+        "kind":  "file",
+        "size":  25872,
+        "url":  "/DrawMapWeb2/data/maine/Maine_Conserved_Lands.colors"
+    },
+    {
+        "name":  "Maine_Conserved_Lands.cpg",
+        "kind":  "file",
+        "size":  10,
+        "url":  "/DrawMapWeb2/data/maine/Maine_Conserved_Lands.cpg"
+    },
+    {
+        "name":  "Maine_Conserved_Lands.dbf",
+        "kind":  "file",
+        "size":  7917238,
+        "url":  "/DrawMapWeb2/data/maine/Maine_Conserved_Lands.dbf"
+    },
+    {
+        "name":  "Maine_Conserved_Lands.prj",
+        "kind":  "file",
+        "size":  145,
+        "url":  "/DrawMapWeb2/data/maine/Maine_Conserved_Lands.prj"
+    },
+    {
+        "name":  "Maine_Conserved_Lands.shp",
+        "kind":  "file",
+        "size":  11360820,
+        "url":  "/DrawMapWeb2/data/maine/Maine_Conserved_Lands.shp",
+        "hash":  "3d9488d3b7663e35"
+    },
+    {
+        "name":  "Maine_Conserved_Lands.shx",
+        "kind":  "file",
+        "size":  103252,
+        "url":  "/DrawMapWeb2/data/maine/Maine_Conserved_Lands.shx"
+    },
+    {
+        "name":  "Maine_Flood_Zones.colors",
+        "kind":  "file",
+        "size":  270294,
+        "url":  "/DrawMapWeb2/data/maine/Maine_Flood_Zones.colors"
+    },
+    {
+        "name":  "Maine_Flood_Zones.cpg",
+        "kind":  "file",
+        "size":  10,
+        "url":  "/DrawMapWeb2/data/maine/Maine_Flood_Zones.cpg"
+    },
+    {
+        "name":  "Maine_Flood_Zones.dbf",
+        "kind":  "file",
+        "size":  20672515,
+        "url":  "/DrawMapWeb2/data/maine/Maine_Flood_Zones.dbf"
+    },
+    {
+        "name":  "Maine_Flood_Zones.prj",
+        "kind":  "file",
+        "size":  145,
+        "url":  "/DrawMapWeb2/data/maine/Maine_Flood_Zones.prj"
+    },
+    {
+        "name":  "Maine_Flood_Zones.shp",
+        "kind":  "file",
+        "size":  66445976,
+        "url":  "/DrawMapWeb2/data/maine/Maine_Flood_Zones.shp",
+        "hash":  "fec06e597a969208"
+    },
+    {
+        "name":  "Maine_Flood_Zones.shx",
+        "kind":  "file",
+        "size":  1081004,
+        "url":  "/DrawMapWeb2/data/maine/Maine_Flood_Zones.shx"
     },
     {
         "name":  "Maine_geodeticControlPts.dbf",

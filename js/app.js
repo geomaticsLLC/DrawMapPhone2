@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=71';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=71';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=71';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=71';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=72';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=72';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=72';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=72';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -66,7 +66,7 @@ const HELP_TEXT =
   '  Route > Multi-Stop: tap the start, then each stop; each stop adds a leg, listed after a line with the running total.  Done finishes the route.\n' +
   '  For both, Export to Google (under the list) opens the route as Google Maps driving directions; End stops the tool; ✕ removes the route.  ' +
   'The road network is downloaded the first time a Route or time tool is chosen.\n' +
-  '  MapTips (only when a layer has them): with no tool on, tap a road or a point and a small box shows a few of its fields, for example the street name.  ' +
+  '  MapTips (only when a layer has them): with no tool on, tap a road or a point, or inside a flood zone or conserved area, and a small box shows a few of its fields, for example the street name.  ' +
   'It goes at the next touch.  MapTips lists those layers: tap one to turn its MapTips off or on, or All On, All Off.  ' +
   'The speech bubble after the layer\'s check box in the legend does the same (gold: on; white with a red slash: off).\n' +
   '  Bookmarks: New… saves the map view on the screen under a name; Mark Here saves it under the next number and marks the center of the map ' +
@@ -85,7 +85,7 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261224:06';
+const PUBLISHED = '20261224:11';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -105,7 +105,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=71', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=72', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1812,7 +1812,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=71', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=72', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -3257,7 +3257,13 @@ function drawMapTip() {
   ctx.font = uiFont(MAPTIP_FONT_SCALE);
   ctx.textBaseline = 'middle';
   const pad = 4 * dpr, padY = 2 * dpr, textH = 15 * dpr * MAPTIP_FONT_SCALE;
-  const w = Math.ceil(ctx.measureText(mapTip.text).width + 2 * pad), h = Math.ceil(textH + 2 * padY);
+  const lines = [''];                    // A long text goes on over more lines, so it fits a narrow screen.
+  for (const word of mapTip.text.split(' ')) {
+    const last = lines.length - 1, longer = lines[last] ? `${lines[last]} ${word}` : word;
+    if (!lines[last] || ctx.measureText(longer).width <= Math.min(W - 2 * pad, 320 * dpr)) lines[last] = longer;
+    else lines.push(word);
+  }
+  const w = Math.ceil(Math.max(...lines.map((t) => ctx.measureText(t).width)) + 2 * pad), h = Math.ceil(textH * lines.length + 2 * padY);
   const lift = mapTip.lift + 4 * dpr;
   let x = Math.round(mapTip.x - w / 2), y = Math.round(mapTip.y - lift - h);
   if (y < 0) y = Math.round(mapTip.y + lift);
@@ -3269,7 +3275,7 @@ function drawMapTip() {
   ctx.lineWidth = 1;
   ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
   ctx.fillStyle = '#000';
-  ctx.fillText(mapTip.text, x + pad, y + h / 2);
+  lines.forEach((t, i) => ctx.fillText(t, x + pad, y + padY + textH * (i + 0.5)));
 }
 
 /** The layer whose legend MapTip bubble is at canvas position p, or -1. */
@@ -4496,7 +4502,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=71');
+    const m = await import('./testhooks.js?v=72');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

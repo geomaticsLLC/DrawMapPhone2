@@ -83,7 +83,7 @@ whose value is in its ranges, as in the DrawMapWeb2 web page.
 
 MapTips (`LAYERn_MAPTIP`): on a computer the box with a feature's fields shows when the mouse rests
 on it; the phone has no mouse, so a tap shows it. With no tool on, tap a road or a
-point of a layer with MapTips: a small box above it shows the fields, for example `MAIN ST`. Its text is small (72% of the other text), so the box covers little of the map. A finger is not as
+point of a layer with MapTips, or anywhere inside a flood zone or conserved area: a small box shows the fields, for example `MAIN ST`. Its text is small (72% of the other text), so the box covers little of the map; a long text goes on over more lines. A finger is not as
 exact as a mouse, so a tap reaches at least 4 mm on the screen (or 10 feet on the ground, if that is farther). It goes at
 the next touch or when the map moves; a double-tap still zooms in. **Tools ▾ → MapTips** (there only
 when a layer has `LAYERn_MAPTIP`) lists those layers with a check mark for each one that is on, and
@@ -105,15 +105,21 @@ computer version or with other phones.
 Shape files in UTM, Web Mercator, or State Plane (Transverse Mercator, for example
 NAD_1983_StatePlane_Maine_West_FIPS_1802_Feet) are drawn; the projection is read from the .PRJ file.
 
+## Flood zones and conserved lands
+
+The Maine map has the FEMA flood zones (LAYER11) and the conserved lands (LAYER12) of the whole state, with the same colors, order and MapTips as
+DrawMapPC2 and DrawMapWeb2. They lie under all the other layers. Tap a layer's check box in the legend to turn it off.
+The flood zones are a general picture, not an official flood determination: use the FEMA map for that.
+
 ## Data
 
 This site has no map data of its own. `?data=maine` reads the files published with the DrawMapWeb2
 page (`DrawMapWeb2/data/maine/`; this site's `data/maine/files.json`, written by
 `tools\make-manifest.ps1`, lists them with their addresses there), so both sites always show the
-same data: update the data there only, then run `tools\make-manifest.ps1` here. The phone downloads the .shp files (140 MB for Maine, about 75 MB as
+same data: update the data there only, then run `tools\make-manifest.ps1` here. The phone downloads the .shp files (218 MB for Maine, about 100 MB as
 GitHub sends them compressed), so Wi-Fi is better than a cellular connection the first time. The .shx files are not used.
 
-The map shows as soon as the small layers are read (about 6 MB). The layers with a .shp file over 20 MB (the roads and the
+The map shows as soon as the small layers are read (about 6 MB). The layers with a .shp file over 8 MB (the roads, the flood zones, the conserved lands and the
 Biddeford contours) follow one after the other while the map can already be used: the status bar says `loading...` for them,
 and Elevation and Profile turn on when the contours are there. A tool that needs such a layer (Find Street, Find Address) waits
 for it. These big layers must lie inside the area of the small ones, which sets the full map view.
@@ -145,7 +151,7 @@ powershell -ExecutionPolicy Bypass -File tools\devserver.ps1 -Port 8768
 ```
 
 Then open http://localhost:8768/?data=maine. The test server serves the sample data from
-`..\DrawMapWeb2\data` at `/DrawMapWeb2/data/`, as GitHub Pages does. In Edge or Chrome, press F12 and turn
+`..\PreviousVersions\DrawMapWeb2\data` at `/DrawMapWeb2/data/`, as GitHub Pages does. In Edge or Chrome, press F12 and turn
 on the device toolbar (Ctrl+Shift+M) to see a phone-sized screen.
 
 After changing a .js or .css file, run `tools\set-version.ps1` so phones load the new files instead

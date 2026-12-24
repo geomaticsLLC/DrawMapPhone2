@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=68';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=68';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=68';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=68';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=69';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=69';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=69';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=69';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -88,7 +88,7 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261224:05';
+const PUBLISHED = '20261224:05.1';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -108,7 +108,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=68', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=69', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1836,7 +1836,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=68', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=69', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2528,7 +2528,7 @@ function placeRotateBox() {
   const b = northArrowBox, el = ui.rotateBox;
   el.hidden = !data || !b;
   if (el.hidden) return;
-  el.style.left = `${(b.left + b.right) / 2 / dpr - el.offsetWidth / 2}px`;
+  el.style.left = `${Math.min((b.left + b.right) / 2 / dpr - el.offsetWidth / 2, W / dpr - el.offsetWidth - 6)}px`;   // Never past the right edge.
   el.style.top = `${b.bottom / dpr + 6}px`;
 }
 
@@ -4535,7 +4535,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=68');
+    const m = await import('./testhooks.js?v=69');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

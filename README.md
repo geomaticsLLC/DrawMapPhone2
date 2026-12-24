@@ -110,8 +110,17 @@ NAD_1983_StatePlane_Maine_West_FIPS_1802_Feet) are drawn; the projection is read
 This site has no map data of its own. `?data=maine` reads the files published with the DrawMapWeb2
 page (`DrawMapWeb2/data/maine/`; this site's `data/maine/files.json`, written by
 `tools\make-manifest.ps1`, lists them with their addresses there), so both sites always show the
-same data: update the data there only, then run `tools\make-manifest.ps1` here. The phone downloads the .shp files (about 140 MB for Maine: half of it is the Biddeford contours), so
-Wi-Fi is better than a cellular connection. The .shx files are not used.
+same data: update the data there only, then run `tools\make-manifest.ps1` here. The phone downloads the .shp files (140 MB for Maine, about 75 MB as
+GitHub sends them compressed), so Wi-Fi is better than a cellular connection the first time. The .shx files are not used.
+
+The map shows as soon as the small layers are read (about 6 MB). The layers with a .shp file over 20 MB (the roads and the
+Biddeford contours) follow one after the other while the map can already be used: the status bar says `loading...` for them,
+and Elevation and Profile turn on when the contours are there. A tool that needs such a layer (Find Street, Find Address) waits
+for it. These big layers must lie inside the area of the small ones, which sets the full map view.
+
+The browser keeps the .shp files, so a later visit does not download them again unless they have changed (`files.json` has a
+hash of each). Clearing the browser's data for the site, or a phone short of space, removes them; they are then downloaded again.
+
 ID and MapTips read only the one record they need from the .dbf file, but the first Find Street,
 Find Intersection or Find Address reads the whole .dbf file of its layer (about 73 MB for the roads,
 23 MB for the intersections). The

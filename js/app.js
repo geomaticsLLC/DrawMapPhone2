@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=70';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=70';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=70';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=70';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=71';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=71';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=71';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=71';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -85,7 +85,7 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261224:05.2';
+const PUBLISHED = '20261224:06';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -105,7 +105,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=70', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=71', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -113,6 +113,8 @@ worker.onmessage = (e) => {
   if (m.type === 'progress') { ui.progress.value = m.percent; return; }
   if (m.type === 'loaded') { settle('load', m, true); return; }
   if (m.type === 'loadError') { settle('load', m, false); return; }
+  if (m.type === 'layerLoaded') { layerArrived(m); return; }
+  if (m.type === 'layerFailed') { layerFailed(m); return; }
   const p = pending.get(m.id);
   if (!p) return;
   pending.delete(m.id);
@@ -342,12 +344,12 @@ async function loadLayers(c) {
     showMessage('DrawMap', err.message);
     return;
   }
-  ui.progress.hidden = true;
+  ui.progress.value = 0;
+  ui.progress.hidden = !res.layers.some((l) => l.pending);      // Goes on for the big layers, which come after the map shows.
   // data.searchBox (used for the view from here on) is the map frame: the extent plus 10%.
   const box = res.searchBox;
   data = { ...res, extent: res.searchBox, searchBox: res.frameBox };
-  const counts = data.layers.map((l, k) =>
-    `${cfg.layers[k].name}: ${l.featureCount.toLocaleString()} ${l.isLine ? 'lines' : 'points'}`).join(';  ');
+  const counts = data.layers.map((l, k) => layerCountText(k)).join(';  ');
   loadStatus = `${counts}   Lat ${box.minY.toFixed(6)} to ${box.maxY.toFixed(6)}, Lon ${box.minX.toFixed(6)} to ${box.maxX.toFixed(6)}  ` +
     `(${(data.elapsedMs / 1000).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s)` +
     (cfg.useWholeFiles ? '  - whole Shape files' : '');
@@ -359,6 +361,41 @@ async function loadLayers(c) {
   showFullExtent();
   restoreLastView();
   loadLabels();
+}
+
+/** "LAYER2: 1,234 lines" for the status bar, or "LAYER2: loading..." for a big layer still to come. */
+function layerCountText(k) {
+  const l = data.layers[k];
+  return `${cfg.layers[k].name}: ` + (l.pending ? 'loading...' : `${l.featureCount.toLocaleString()} ${l.isLine ? 'lines' : 'points'}`);
+}
+
+/** A big layer has been read after the map was shown (see load in worker.js): draw it, and turn on what needs it. */
+function layerArrived(m) {
+  if (!data || !data.layers[m.layerIndex]) return;
+  const k = m.layerIndex, before = layerCountText(k);
+  data.layers[k] = m.layer;
+  layerCountChanged(before, layerCountText(k));
+  ui.elevation.disabled = profileLayer() < 0;
+  if (measureMode && !measureArea) ui.measureProfile.hidden = profileLayer() < 0;
+  labelsVersion++;                     // Draws the map again.
+  failedView = null;
+  invalidate();
+  loadLabels(k);
+}
+
+function layerFailed(m) {
+  if (!data || !data.layers[m.layerIndex]) return;
+  const before = layerCountText(m.layerIndex);
+  data.layers[m.layerIndex].pending = false;
+  layerCountChanged(before, `${cfg.layers[m.layerIndex].name}: not loaded`);
+  showMessage('DrawMap', `${m.message}\n\nThe other layers are shown.  Reload the page to try again.`);
+}
+
+/** Put a layer's new count in the status bar text; the progress bar goes when no layer is still to come. */
+function layerCountChanged(before, after) {
+  loadStatus = loadStatus.replace(before, after);
+  ui.status.textContent = ui.status.textContent.replace(before, after);
+  if (!data.layers.some((l) => l.pending)) ui.progress.hidden = true;
 }
 
 function resetMap() {
@@ -566,11 +603,12 @@ function symbolsForWorker() {
 }
 
 /** Labels (LAYERn_LABEL_FIELDS): the worker reads each layer's texts once; the map is then redrawn. */
-async function loadLabels() {
+async function loadLabels(only) {      // only: just this layer.  A layer still to come gets its labels when it is there.
   const loadedData = data;
   for (let k = 0; k < cfg.layers.length; k++) {
     const lc = cfg.layers[k];
-    if (!lc.labelFields.length || !data.layers[k].isLine) continue;
+    if (only !== undefined && k !== only) continue;
+    if (!lc.labelFields.length || !data.layers[k].isLine || data.layers[k].pending) continue;
     try {
       await request('labelBuild', { layerIndex: k, fields: lc.labelFields });
     } catch (err) {
@@ -1774,7 +1812,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=70', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=71', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -1813,18 +1851,18 @@ function ensureRouting() {
     return Promise.resolve(false);
   }
   const myLoad = ++routeLoadId;
-  const base = loadStatus;
-  setStatus(base + '   Loading the road network...');
+  const LOADING = '   Loading the road network...';
+  setStatus(loadStatus + LOADING);
   routeLoading = routeRequest('load', { desc: c.routing.desc, penaltyFactor: c.routing.penaltyFactor }).then((res) => {
     if (myLoad !== routeLoadId) return false;
     routeReady = true;
-    loadStatus = base + `   Routing ready (${(res.ms / 1000).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s).`;
-    if (ui.status.textContent.startsWith(base)) setStatus(loadStatus);
+    loadStatus += `   Routing ready (${(res.ms / 1000).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s).`;
+    if (ui.status.textContent.endsWith(LOADING)) setStatus(loadStatus);
     return true;
   }, (err) => {
     if (myLoad !== routeLoadId) return false;
     routeLoading = null;                // Try again the next time Route is chosen.
-    setStatus(base);
+    setStatus(loadStatus);
     showMessage('DrawMap - routing', 'The road network could not be loaded:\n' + err.message);
     return false;
   });
@@ -4046,6 +4084,7 @@ async function streetViewTap(p) {
   computeTransform(W, H);
   const v = currentView(0, { x: 0, y: 0 });
   const streets = new Set(streetLayers());
+  if ([...streets].some((k) => data.layers[k].pending)) { setStatus('The roads are still loading.  Tap again in a moment.'); return; }
   const halves = cfg.layers.map((_, k) => dotPixels(k) / 2);
   const hidden = cfg.layers.map((_, k) => !streets.has(k) || !isLayerDrawn(k));
   streetViewBusy = true;
@@ -4457,7 +4496,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=70');
+    const m = await import('./testhooks.js?v=71');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

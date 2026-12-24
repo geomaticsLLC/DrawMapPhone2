@@ -4,6 +4,8 @@
 # (DrawMapWeb2\data\<name>, published at /DrawMapWeb2/data/<name>/) is listed with its url there.
 # Files kept here (such as this site's own DrawMap_LinesAndPoints.txt) are listed as they are
 # and win over a DrawMapWeb2 file of the same name.
+# A Shape file read from there also has its hash (the first 16 characters of its SHA-256), by which js\worker.js knows whether
+# the copy it keeps on the phone is current.
 # Run it after adding, removing or replacing files here or in DrawMapWeb2\data.
 param(
     [string]$Root = (Join-Path $PSScriptRoot '..\data'),
@@ -24,7 +26,9 @@ Get-ChildItem -LiteralPath $Root -Directory | ForEach-Object {
         foreach ($f in Get-ChildItem -LiteralPath $shared -File | Where-Object { $_.Name -ne 'files.json' } | Sort-Object Name) {
             if ($seen.ContainsKey($f.Name.ToLowerInvariant())) { continue }
             $url = '/DrawMapWeb2/data/' + [Uri]::EscapeDataString($dir.Name) + '/' + [Uri]::EscapeDataString($f.Name)
-            [void]$items.Add([ordered]@{ name = $f.Name; kind = 'file'; size = $f.Length; url = $url })
+            $item = [ordered]@{ name = $f.Name; kind = 'file'; size = $f.Length; url = $url }
+            if ($f.Extension -eq '.shp') { $item.hash = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.Substring(0, 16).ToLowerInvariant() }
+            [void]$items.Add($item)
             $linked++
         }
     }

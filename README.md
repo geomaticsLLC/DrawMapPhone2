@@ -24,7 +24,7 @@ All the rules are in the [DrawMapWeb2 README](https://github.com/geomaticsLLC/Dr
 | To do this | Do this |
 |---|---|
 | Move the map | Drag it with one finger. |
-| Zoom | Pinch with two fingers, double-tap to zoom in, or use **+** and **−**. |
+| Zoom | Spread two fingers to zoom in, pinch them to zoom out; double-tap to zoom in; or use **+** and **−**. |
 | Show the whole map | **Full** |
 | Read the map scale | The scale box at the lower right, for example `1" = 4,990 ft`, or `1" = 2.5 mi` above 5,280 ft: the ground distance to one inch of screen. `LAYERn_MAX_SCALE` and `_MIN_SCALE` use the same scale, always in feet (miles × 5,280). |
 | Zoom to an area | **Window**, then drag a box over the area. Window stays on for the next box; tap **Window** again to stop. |
@@ -68,8 +68,8 @@ All the rules are in the [DrawMapWeb2 README](https://github.com/geomaticsLLC/Dr
   **Go to Lat Lon…**, paste into **Latitude** and tap **Go to**: the map centers on that spot at its
   current scale. (Google's **Share** link does not hold the location, so copy the numbers.)
 
-The toolbar is one row: Full, +, −, a dividing line, ◀ Prev, Next ▶, Window, Drag and **Tools ▾** (on narrow
-phones Prev and Next show only their arrows). Tools lists, in groups separated by lines: ID, Measure ▸; Find ▸, Show ▸,
+The toolbar is one row of joined buttons, 32 pixels high: Full, +, −, ◀ Prev, Next ▶, Window and **Tools ▾** (on narrow
+phones Prev and Next show only their arrows). **Tools ▾** is blue while one of its tools is on. Tools lists, in groups separated by lines: ID, Measure ▸; Find ▸, Show ▸,
 Route ▸; MapTips ▸ (only when a layer has MapTips), Bookmarks, Markups; Show my location, Follow my location; and the help. Measure ▸ holds Distance and Area by polygon. Show ▸ holds Lat-Lon, Elevation, Google Map, Street View, Area within time limit and Area by time rings (the phone has no Counts within a box). Choosing a tool turns the other tools off; zooming, moving the map, Prev, Next, Show my location, Follow my location, Launch Google Map and Manage Bookmarks do not. A tool that is on (Find Route, Follow my location, Copy Lat Lon, Street View, Measure Distance, Measure Area,
 ID) has a check mark in the list.
 
@@ -84,7 +84,7 @@ color with a gap in the line (`ON_LINE`: in every line; `ABOVE`: the default).
 whose value is in its ranges, as in the DrawMapWeb2 web page.
 
 MapTips (`LAYERn_MAPTIP`): on a computer the box with a feature's fields shows when the mouse rests
-on it; the phone has no mouse, so a tap shows it. With no tool on (Drag is a tool here), tap a road or a
+on it; the phone has no mouse, so a tap shows it. With no tool on, tap a road or a
 point of a layer with MapTips: a small box above it shows the fields, for example `MAIN ST`. Its text is small (72% of the other text), so the box covers little of the map. A finger is not as
 exact as a mouse, so a tap reaches at least 4 mm on the screen (or 10 feet on the ground, if that is farther). It goes at
 the next touch or when the map moves; a double-tap still zooms in. **Tools ▾ → MapTips** (there only

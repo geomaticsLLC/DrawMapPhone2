@@ -41,8 +41,6 @@ body {
 #toolbar button:disabled { color: #a0a0a0; cursor: default; }
 #toolbar button.toggle[aria-pressed="true"] { background: #cce4f7; border-color: #3b84d6; }
 #toolbar button.id { font-weight: bold; }
-#toolbar .sep { width: 1px; height: 18px; background: #c8c8c8; margin: 0 3px; }
-#toolbar .spring { flex: 1; }
 #toolbar .tbrow[hidden] { display: none; }
 /* Tools and Bookmarks drop-down lists */
 .dropMenu {
@@ -200,7 +198,8 @@ body {
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
 }
-#toolbar .tbrow { gap: 1px; padding: 2px 3px; }
+/* One row of joined buttons, 37px high with its borders. */
+#toolbar .btnRow { gap: 0; padding: 0; margin: 1px 4px; border: 1px solid #888; border-radius: 5px; background: #fff; align-items: stretch; }
 #toolbar button { min-height: 42px; min-width: 36px; padding: 6px 5px; font-size: 15px; touch-action: manipulation; }
 #toolbar button.icon { font-size: 19px; padding: 4px 5px; line-height: 1; }
 #toolbar button:hover:not(:disabled) { background: transparent; border-color: transparent; }   /* No hover on a phone. */
@@ -211,6 +210,12 @@ body {
 #toolbar .btnRow > button, #toolbar .btnRow > span { flex: 1 1 auto; }
 #toolbar .btnRow > span > button { width: 100%; }
 #toolbar .btnRow > .menuWrap { flex: 0 0 auto; }
+#toolbar .btnRow > button, #toolbar .btnRow > .menuWrap > button { min-height: 32px; min-width: 32px; padding: 2px 5px; font-size: 14px; border: 0; border-radius: 0; }
+#toolbar .btnRow > button.icon { font-size: 17px; }
+#toolbar .btnRow > button + button, #toolbar .btnRow > .menuWrap { border-left: 1px solid #bbb; }
+#toolbar .btnRow > button:first-child { border-radius: 4px 0 0 4px; }
+#toolbar .btnRow > .menuWrap > button { border-radius: 0 4px 4px 0; }
+#toolbar .menuWrap:has(#toolsMenu button.toggle[id][aria-pressed="true"]) > button { background: #cce4f7; }   /* One of its tools is on (the MapTips entries, which have no id, do not count). */
 #toolbar #bmMenu .bmName, #toolbar #bmMenu .bmNew { padding: 10px 14px; font-size: 15px; }
 #toolbar #bmMenu .bmDel { padding: 10px 12px; }
 .dropMenu { min-width: 240px; max-width: calc(100vw - 16px); }
@@ -299,16 +304,12 @@ dialog.sheet .tableWrap { max-height: none; flex: 1 1 auto; min-height: 0; }
 #progress { width: 90px; }
 @media (max-width: 400px) {
   .wideOnly { display: none; }                      /* Very narrow phones: only the arrows on Prev and Next. */
-  #toolbar button { padding-left: 2px; padding-right: 2px; min-width: 32px; }   /* Room for Window and Drag. */
 }
 @media (max-width: 700px) {
   #coordText { display: none; }                    /* No mouse to point with. */
   #statusbar { gap: 6px; }
 }
 
-/* Toolbar: a small blank spacer (a dummy button) after the dividing line. */
-#toolbar .btnRow > span.sep { flex: 0 0 1px; margin: 0 3px; }
-#toolbar .btnRow > button.spacer { visibility: hidden; flex: 0 0 8px; width: 8px; min-width: 8px; padding: 0; }
 /* Route: a line after each leg. */
 #routeText hr { border: 0; border-top: 1px solid #767676; margin: 4px 0; }
 /* Lat, Lon dialog */

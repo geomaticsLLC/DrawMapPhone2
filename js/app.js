@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=69';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=69';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=69';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=69';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=70';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=70';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=70';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=70';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -26,8 +26,6 @@ const MEASURE_PROMPT = 'Distance: tap the points one after another.  Done finish
 const AREA_PROMPT = 'Area by polygon: tap the corners.  Done finishes the area; End stops Area by polygon.';
 const MEASURE_DONE_PROMPT = 'Distance: tap to start a new line, or End to stop.';
 const AREA_DONE_PROMPT = 'Area by polygon: tap to start a new area, or End to stop.';
-const ZOOM_PROMPT_1 = 'Drag a box over the area to show.  Tap Window again to stop.';
-const ZOOM_PROMPT_2 = 'Drag to the opposite corner and let go.';
 const ID_PROMPT = 'Tap near a symbol to see its record (tap ID again to stop)';
 const DOUBLE_TAP_MS = 350;          // Two taps this close in time (and DOUBLE_TAP_MM in place) zoom in.
 const DOUBLE_TAP_MM = 8;
@@ -35,7 +33,7 @@ const HELP_TEXT =
   'Move the map: drag it with one finger.\n' +
   'Zoom: spread two fingers to zoom in, pinch them to zoom out; double-tap to zoom in; or use + and −.\n' +
   'Full: shows the whole map again.\n' +
-  'Window: drag a box over the area to zoom to it.\n' +
+  'ID: tap it, then tap near a road or a point, or inside a polygon, to see its record.  Close keeps ID on for the next tap; Cancel, or ID again, stops it.\n' +
   '◀ Prev and Next ▶: go back to the last map view, and forward again.\n' +
   'Show my location (in Tools, or the round button at the lower right): centers the map on where you are, with a blue dot; the pale circle shows how accurate it is.  ' +
   'The browser asks once whether this page may use your location.  Tap it again to update.\n' +
@@ -43,7 +41,6 @@ const HELP_TEXT =
   'tap the round button to follow again.  Zooming does not pause it.  Choose it again to stop.  ' +
   'The screen stays on if the phone allows it; following stops while the phone is locked or another app is in front.\n' +
   'Tools ▾ opens a list (Measure, Find, Show, Route and MapTips open their own entries below them):\n' +
-  '  ID: then tap near a road or a point, or inside a polygon, to see its record.  Close keeps ID on for the next tap; Cancel (or choosing ID again) stops it.\n' +
   '  Measure > Distance: tap the points one after another; the distances are listed in feet and miles.  ' +
   'A + crosshair marks the middle of the map: drag the map to put it on the next spot, and the green box shows the distance and bearing to it.  ' +
   'Done finishes a line (the next tap starts a new one); finished lines stay on the map and are listed as Line 1, Line 2 ...  End stops Distance and removes them.  ' +
@@ -88,11 +85,11 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261224:05.1';
+const PUBLISHED = '20261224:05.2';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
-  full: $('btnFull'), zoomIn: $('btnZoomIn'), zoomOut: $('btnZoomOut'), zoomWindow: $('btnZoomWindow'),
+  full: $('btnFull'), zoomIn: $('btnZoomIn'), zoomOut: $('btnZoomOut'),
   prev: $('btnPrev'), next: $('btnNext'),
   id: $('btnId'), measure: $('btnMeasure'), zoomLabel: $('zoomLabel'),
   bookmarks: $('btnBookmarks'), bmMenu: $('bmMenu'), markups: $('btnMarkups'),
@@ -108,7 +105,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=69', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=70', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -194,7 +191,6 @@ let routeLoadId = 0;                  // Stops an older folder's network from be
 let found = null;                                         // Features found with the lookup box (highlighted).
 let labelsVersion = 0;                                    // Raised when a layer's label texts arrive.
 let loadStatus = '';                                      // Status bar text after loading.
-let zoomWindowMode = false, zoomCornerSet = false, zoomCorner = null, zoomMouse = { x: 0, y: 0 };
 let bookmarkKey = '';
 let markupKey = '';                  // localStorage key of the open data folder's markups (see Manage Markups).                 // localStorage key of the open data folder's bookmarks (see Bookmarks).
 // Layers on and off: a check box in front of each legend row.  A click on the row turns its layer
@@ -369,7 +365,6 @@ function resetMap() {
   stopFollow();
   setIdMode(false);
   setMeasureMode(false);
-  setZoomWindowMode(false);
   setRotateMode(false);
   rotation = 0;
   setRouteMode(false);
@@ -469,7 +464,7 @@ function setZoom(z) {
   const loaded = !!data;
   ui.zoomIn.disabled = !(loaded && zoomFactor < MAX_ZOOM);
   ui.zoomOut.disabled = !(loaded && zoomFactor > MIN_ZOOM);
-  for (const b of [ui.full, ui.zoomWindow, ui.id, ui.measure, ui.area, ui.latLon, ui.copyLatLon, ui.bookmarks, ui.markups, ui.google, ui.streetView, ...ui.pans]) b.disabled = !loaded;
+  for (const b of [ui.full, ui.id, ui.measure, ui.area, ui.latLon, ui.copyLatLon, ui.bookmarks, ui.markups, ui.google, ui.streetView, ...ui.pans]) b.disabled = !loaded;
   ui.elevation.disabled = !loaded || profileLayer() < 0;        // Elevation needs a contour layer.
   for (const b of [ui.route, ui.multiStop, ui.driveTime, ui.rings]) b.disabled = !(loaded && cfg && cfg.routing);
   $('btnLocate').hidden = !loaded;
@@ -640,7 +635,6 @@ function paint() {
   drawGoToDot();              // Lat, Lon.
   drawMyLocation();           // Show my location.
   drawRoute();
-  drawZoomWindow();
   ctx.restore();
   if (!dragging) scheduleSaveLastView();
   const R = furnitureRect();
@@ -1224,20 +1218,6 @@ function drawGoToDot() {
   ctx.stroke();
 }
 
-function drawZoomWindow() {
-  if (!zoomWindowMode || !zoomCornerSet) return;
-  const a = toScreen(zoomCorner.lon, zoomCorner.lat);
-  const x = Math.min(a.x, zoomMouse.x), y = Math.min(a.y, zoomMouse.y);
-  const w = Math.abs(a.x - zoomMouse.x), h = Math.abs(a.y - zoomMouse.y);
-  ctx.fillStyle = 'rgba(65,105,225,0.16)';
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = 'rgb(65,105,225)';
-  ctx.lineWidth = dpr;
-  ctx.setLineDash([3 * dpr, 1 * dpr]);
-  ctx.strokeRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(w), Math.round(h));
-  ctx.setLineDash([]);
-}
-
 function uiFont(scale = 1, bold = false) {
   return `${bold ? 'bold ' : ''}${12 * scale * dpr}px "Segoe UI", system-ui, sans-serif`;
 }
@@ -1541,9 +1521,9 @@ function drawLegend(R) {
 }
 
 // ======================================================================================
-// Modes: ID, Measure Dist, Window and the others exclude each other.  With no tool on, one finger moves the map; two fingers always zoom.
+// Modes: ID, Measure Dist and the others exclude each other.  With no tool on, one finger moves the map; two fingers always zoom.
 function setCursor() {
-  canvas.classList.toggle('cross', idMode || measureMode || zoomWindowMode || routeMode || copyMode || markupMode || driveMode || streetViewMode || elevMode);
+  canvas.classList.toggle('cross', idMode || measureMode || routeMode || copyMode || markupMode || driveMode || streetViewMode || elevMode);
   canvas.classList.toggle('grab', rotateMode);
 }
 
@@ -1564,7 +1544,6 @@ function showPrompt(text, onCancel) {
 
 function setIdMode(on) {
   if (on && measureMode) setMeasureMode(false);
-  if (on && zoomWindowMode) setZoomWindowMode(false);
   if (on && routeMode) setRouteMode(false);
   if (on && copyMode) setCopyMode(false);
   if (on && markupMode) setMarkupMode(false);
@@ -1578,7 +1557,6 @@ function setIdMode(on) {
 
 function setMeasureMode(on) {
   if (on && idMode) setIdMode(false);
-  if (on && zoomWindowMode) setZoomWindowMode(false);
   if (on && routeMode) setRouteMode(false);
   if (on && copyMode) setCopyMode(false);
   if (on && markupMode) setMarkupMode(false);
@@ -1633,21 +1611,6 @@ function finishMeasurement() {
   measureFinished = true;
   showPrompt(measureArea ? AREA_DONE_PROMPT : MEASURE_DONE_PROMPT);
   showMeasureText();
-  invalidate();
-}
-
-function setZoomWindowMode(on) {
-  if (on && idMode) setIdMode(false);
-  if (on && measureMode) setMeasureMode(false);
-  if (on && routeMode) setRouteMode(false);
-  if (on && copyMode) setCopyMode(false);
-  if (on && markupMode) setMarkupMode(false);
-  if (on && driveMode) setDriveMode(false);
-  zoomWindowMode = on;
-  zoomCornerSet = false;
-  ui.zoomWindow.setAttribute('aria-pressed', String(on));
-  setCursor();
-  showPrompt(on ? ZOOM_PROMPT_1 : '');
   invalidate();
 }
 
@@ -1716,7 +1679,6 @@ function askLatLon() {
 function setCopyMode(on) {
   if (on && idMode) setIdMode(false);
   if (on && measureMode) setMeasureMode(false);
-  if (on && zoomWindowMode) setZoomWindowMode(false);
   if (on && routeMode) setRouteMode(false);
   if (on && markupMode) setMarkupMode(false);
   if (on && driveMode) setDriveMode(false);
@@ -1796,30 +1758,6 @@ function addMeasurePoint(p) {
   invalidate();
 }
 
-function zoomWindowClick(button, p, minPx = 3 * dpr) {
-  if (mapScale <= 0) return;
-  if (button === 0) {
-    zoomCorner = screenToLatLon(p);
-    zoomCornerSet = true;
-    zoomMouse = p;
-    showPrompt(ZOOM_PROMPT_2);
-    invalidate();
-  } else if (button === 2 && zoomCornerSet) {
-    const a = toScreen(zoomCorner.lon, zoomCorner.lat);
-    const rectW = Math.abs(p.x - a.x), rectH = Math.abs(p.y - a.y);
-    if (rectW < minPx || rectH < minPx) return;            // Too small: wait for another try.
-    const b = screenToLatLon(p);
-    const m = marginPx();
-    const ratio = Math.min(Math.max(1, W - 2 * m) / rectW, Math.max(1, H - 2 * m) / rectH);
-    centerLon = (zoomCorner.lon + b.lon) / 2;
-    centerLat = (zoomCorner.lat + b.lat) / 2;
-    // Window stays on for the next box (tap Window again to stop).
-    zoomCornerSet = false;
-    showPrompt(ZOOM_PROMPT_1);
-    setZoom(zoomFactor * ratio);
-  }
-}
-
 // ---- Route ----
 // Fastest route between two tapped points on the roads of ROADS_SHAPEFILE, read from the road
 // network file (.rgraph) that the Windows DrawMap builds.  The same search as the Windows DrawMap.
@@ -1836,7 +1774,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=69', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=70', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -1911,7 +1849,6 @@ async function toggleRoute(multi) {
 function setRouteMode(on) {
   if (on && idMode) setIdMode(false);
   if (on && measureMode) setMeasureMode(false);
-  if (on && zoomWindowMode) setZoomWindowMode(false);
   if (on && copyMode) setCopyMode(false);
   if (on && markupMode) setMarkupMode(false);
   if (on && driveMode) setDriveMode(false);
@@ -2204,7 +2141,6 @@ function beyondColorIndex(minutes) { return minutes <= 10 ? 1 : 2; }
 function setDriveMode(on) {
   if (on && idMode) setIdMode(false);
   if (on && measureMode) setMeasureMode(false);
-  if (on && zoomWindowMode) setZoomWindowMode(false);
   if (on && routeMode) setRouteMode(false);
   if (on && copyMode) setCopyMode(false);
   if (on && markupMode) setMarkupMode(false);
@@ -2582,7 +2518,7 @@ function eventPos(e) {
 }
 
 // One finger (or the left mouse button) drags the map; two fingers pinch to zoom; a double-tap
-// zooms in on the tapped place.  In Zoom to a box mode a drag draws the box instead.
+// zooms in on the tapped place.
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const mmPx = (mm) => mm * 96 * dpr / 25.4;
@@ -2606,7 +2542,6 @@ function zoomAbout(p, z) {
 function startPinch() {
   if (dragging) endDrag();
   if (rotating) endRotateDrag();
-  if (zoomWindowMode && zoomCornerSet) { zoomCornerSet = false; showPrompt(ZOOM_PROMPT_1); }
   const [a, b] = [...touches.values()].map(toFrame);
   computeTransform(W, H);
   pinch = { d0: Math.max(1, dist(a, b)), z0: zoomFactor, ll0: screenToLatLon(mid(a, b)) };
@@ -2652,7 +2587,6 @@ canvas.addEventListener('pointerdown', (e) => {
     canvas.classList.add('move');
     return;
   }
-  if (zoomWindowMode) { zoomWindowClick(0, p); return; }
   dragging = true;
   dragMoved = false;
   dragSlop = e.pointerType === 'mouse' ? 3 * dpr : mmPx(2);
@@ -2681,10 +2615,6 @@ canvas.addEventListener('pointermove', (e) => {
       dragOffset = { x: Math.round(dx), y: Math.round(dy) };
       invalidate();
     }
-  }
-  if (zoomWindowMode && zoomCornerSet) {
-    zoomMouse = p;
-    invalidate();
   }
   if (measureMode && measurePoints.length > 0 && e.pointerType === 'mouse') {   // With a mouse, the rubber band follows it.
     measureMouse = p;
@@ -2737,11 +2667,7 @@ canvas.addEventListener('pointerup', (e) => {
     if (e.button === 0 && legendRowAt(sp) === row) toggleLayer(row);
     return;
   }
-  if (zoomWindowMode) {
-    // Right-click, or letting go after dragging a box (a tap only sets the first corner).
-    if (e.button === 2) zoomWindowClick(2, p, 3 * dpr);
-    else if (e.button === 0 && zoomCornerSet) zoomWindowClick(2, p, mmPx(3));
-  } else if (e.button === 0) {
+  if (e.button === 0) {
     endDrag();
     if (lastDragMoved) {
       if (following) setStatus('Following is paused.  Tap the round location button to follow again.');
@@ -2823,7 +2749,6 @@ document.addEventListener('keydown', (e) => {
   else if (streetViewMode) setStreetViewMode(false);
   else if (markupMode) setMarkupMode(false);
   else if (measureMode) setMeasureMode(false);
-  else if (zoomWindowMode) setZoomWindowMode(false);
   else if (driveMode || driveInfo) { if (driveMode) setDriveMode(false); clearDriveArea(); }
   else if (routeMode || routeLegs.length || routeStart || !ui.routeBox.hidden) { setRouteMode(false); clearRoute(); }
   else if (found) clearFound();
@@ -2838,14 +2763,13 @@ document.addEventListener('keydown', (e) => {
 ui.full.onclick = showFullExtent;
 ui.zoomIn.onclick = () => setZoom(zoomFactor * 2);
 ui.zoomOut.onclick = () => setZoom(zoomFactor / 2);
-ui.zoomWindow.onclick = () => { if (data) setZoomWindowMode(!zoomWindowMode); };
 ui.prev.onclick = () => stepView(-1);
 ui.next.onclick = () => stepView(1);
 for (const b of ui.pans) {
   const [dx, dy] = b.dataset.pan.split(',').map(Number);
   b.onclick = () => pan(dx, dy);
 }
-ui.id.onclick = () => { closeToolsMenu(); if (data && !idBusy) setIdMode(!idMode); };
+ui.id.onclick = () => { if (data && !idBusy) setIdMode(!idMode); };
 ui.measure.onclick = () => toggleMeasure(false);
 ui.area.onclick = () => toggleMeasure(true);
 ui.latLon.onclick = askLatLon;
@@ -2862,20 +2786,19 @@ ui.measureEnd.onclick = () => { if (measureMode) setMeasureMode(false); if (rout
 ui.routeClear.onclick = () => { clearRoute(); clearDriveArea(); };
 $('btnHelp').onclick = () => { closeToolsMenu(); showMessage('How to use DrawMap Phone', HELP_TEXT + `\n\nDrawMap Phone version ${PUBLISHED}`); };
 
-// Choosing a tool (Window, or a tool in the Tools list) ends the other tools; its own tap
+// Choosing a tool (ID, or a tool in the Tools list) ends the other tools; its own tap
 // (handled first) turned it on or off.  Zoom, pan, Prev, Next, Show my location, Follow my location, Launch Google Map,
 // Manage Bookmarks (it only moves the map) and the help do not.
 $('toolbar').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || b === ui.tools) return;
   const notTools = [ui.google, ui.bookmarks, $('btnLocateMenu'), $('btnFollow'), $('btnHelp')];
-  if (b === ui.zoomWindow || (b.closest('#toolsMenu') && !notTools.includes(b) && !b.classList.contains('subHead') && !b.closest('#mapTipItems'))) endOtherTools(b);
+  if (b === ui.id || (b.closest('#toolsMenu') && !notTools.includes(b) && !b.classList.contains('subHead') && !b.closest('#mapTipItems'))) endOtherTools(b);
 });
 
 /** End every tool except keep's (the toolbar button or Tools item just chosen). */
 function endOtherTools(keep) {
   if (idMode && keep !== ui.id) setIdMode(false);
-  if (zoomWindowMode && keep !== ui.zoomWindow) setZoomWindowMode(false);
   if (measureMode && keep !== (measureArea ? ui.area : ui.measure)) setMeasureMode(false);
   if (routeMode && keep !== (routeMulti ? ui.multiStop : ui.route)) setRouteMode(false);
   if (driveMode && keep !== (driveBeyond ? ui.rings : ui.driveTime)) setDriveMode(false);
@@ -3663,7 +3586,6 @@ function newMarkup() {
 function setMarkupMode(on) {
   if (on && idMode) setIdMode(false);
   if (on && measureMode) setMeasureMode(false);
-  if (on && zoomWindowMode) setZoomWindowMode(false);
   if (on && routeMode) setRouteMode(false);
   if (on && copyMode) setCopyMode(false);
   if (on && driveMode) setDriveMode(false);
@@ -3966,7 +3888,7 @@ function followPosition(pos) {
 function followStep() {
   if (!following || !data || !followFix || mapScale <= 0) return;
   checkFollowMoved();
-  if (followPaused || dragging || pinch || touches.size > 0 || zoomCornerSet) return;
+  if (followPaused || dragging || pinch || touches.size > 0) return;
   const meters = Math.hypot(followFix.lat - centerLat, (followFix.lon - centerLon) * cosLat) * 111320;
   if (followCenter && meters < FOLLOW_MIN_METERS) return;
   // One entry in the Prev list for the whole trip: the entry moves along with the map.
@@ -4535,7 +4457,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=69');
+    const m = await import('./testhooks.js?v=70');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

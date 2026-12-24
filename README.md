@@ -151,7 +151,7 @@ powershell -ExecutionPolicy Bypass -File tools\devserver.ps1 -Port 8768
 ```
 
 Then open http://localhost:8768/?data=maine. The test server serves the sample data from
-`..\PreviousVersions\DrawMapWeb2\data` at `/DrawMapWeb2/data/`, as GitHub Pages does. In Edge or Chrome, press F12 and turn
+`..\DrawMapWeb2\data` at `/DrawMapWeb2/data/`, as GitHub Pages does. In Edge or Chrome, press F12 and turn
 on the device toolbar (Ctrl+Shift+M) to see a phone-sized screen.
 
 After changing a .js or .css file, run `tools\set-version.ps1` so phones load the new files instead

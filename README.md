@@ -3,7 +3,7 @@
 DrawMap for phones and tablets: https://geomaticsllc.github.io/DrawMapPhone2/?data=maine
 
 It is the [DrawMapWeb2 web page](https://github.com/geomaticsLLC/DrawMapWeb2) made for touch screens. It draws the
-same layers with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill colors, Find, Route).
+same layers, except the lakes, rivers and small streams, with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill colors, Find, Route).
 The point symbols (`LAYERn_SYMBOL_TYPE`) are `DOT`, `SQUARE`, `TRIANGLE`, `DIAMOND`, `CROSS` and `STAR`.
 
 Points, lines and polygons can be colored by the value of a .DBF field, with single values or with
